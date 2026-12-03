@@ -91,7 +91,7 @@ _api_lock = threading.Lock()
 _weather_cache: dict[str, Any] = {}
 _weather_lock = threading.Lock()
 
-app = FastAPI(title="Plants", version="0.3.5", docs_url=None, openapi_url=None)
+app = FastAPI(title="Plants", version="0.4.0", docs_url=None, openapi_url=None)
 
 
 # ---------------------------------------------------------------- helpers

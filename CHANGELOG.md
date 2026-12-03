@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.4.0 (2026-12-03)
+
 ### Added
 
 - The Plant Journal shows care actions, notes, and photos from all plants, newest first. Entries share one heading per day, including when you load older entries.
@@ -14,3 +16,7 @@
 ### Fixed
 
 - An online connection failure during startup opens the sign-in page and preserves the requested tab. Offline launches still offer a retry.
+
+## 0.3.5
+
+- Upstream Plants release used as the base for this fork.

@@ -22,6 +22,8 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.release.outputs.version }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -29,6 +31,11 @@ jobs:
           python-version: '3.11'
           cache: pip
       - run: pip install -r requirements.txt -r requirements-dev.txt
+      - name: Read Plants version
+        id: release
+        run: |
+          PLANTS_DATA_DIR="$RUNNER_TEMP/plants-release-version" \
+            python -c 'from app.main import app; print("version=" + app.version)' >> "$GITHUB_OUTPUT"
       - run: playwright install --with-deps chromium
       - run: PYTHONPATH=. pytest -q
   build-and-push:
@@ -48,10 +55,11 @@ jobs:
           images: ghcr.io/${{ github.repository }}
           tags: |
             type=raw,value=latest
-            type=raw,value=v0.3.5
+            type=raw,value=v${{ needs.test.outputs.version }}
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.description=A simple self-hosted household plant care log with reminders. Multi-user, one Docker container, SQLite storage - no subscriptions, no cloud account.
+            org.opencontainers.image.version=${{ needs.test.outputs.version }}
       - uses: docker/build-push-action@v6
         with:
           context: .
