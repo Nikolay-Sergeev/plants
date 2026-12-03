@@ -1,7 +1,9 @@
 const CACHE_PREFIX = "plants-static-";
-const CACHE = CACHE_PREFIX + "v16";
+const CACHE = CACHE_PREFIX + "v19";
 const ASSETS = [
-  "/static/app.js?v=care-ui-11",
+  "/static/app.js?v=care-ui-14",
+  "/static/journal.js?v=2",
+  "/static/journal.css?v=2",
   "/static/push.js?v=1",
   "/static/settings.js?v=1",
   "/static/ui.js?v=1",

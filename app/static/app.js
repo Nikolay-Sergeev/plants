@@ -3,6 +3,7 @@ import { $, $$, chevronIcon, esc, fail, fmtDate, glyph, leafIcon, toast } from "
 import { pushOff } from "./push.js?v=1";
 import { setSettingsDisclosures, showSettings } from "./settings.js?v=1";
 import { weatherHtml } from "./weather.js?v=1";
+import { showJournal } from "./journal.js?v=2";
 
 const dropIcon = glyph('<path d="M12 3c-3.4 4.4-6.5 7.7-6.5 11.5a6.5 6.5 0 0 0 13 0C18.5 10.7 15.4 7.4 12 3Zm-3 12a3 3 0 0 0 3 3"/>');
 const addIcon = glyph('<path d="M12 5v14M5 12h14"/>');
@@ -196,7 +197,7 @@ async function boot() {
   $("#top").hidden = false;
   $("#top").classList.toggle("token-session", state.me.token_session === true);
   $("#user-badge").textContent = state.me.username + (state.me.token_session ? " (token)" : "");
-  $$(".tab").forEach((t) => { t.hidden = state.me.token_session && t.dataset.tab === "settings"; });
+  $$(".tab").forEach((t) => { t.hidden = state.me.token_session && t.hasAttribute("data-full-session"); });
   $("#view").innerHTML = '<section class="card" aria-busy="true"><p class="muted">Loading plants...</p></section>';
   route();
 }
@@ -205,6 +206,7 @@ function routeFor(hash) {
   const plant = hash.match(/^#\/plant\/(\d+)/);
   if (plant) return { tab: "plants", render: () => renderPlant(Number(plant[1])) };
   if (hash.startsWith("#/plants")) return { tab: "plants", render: renderPlants };
+  if (hash === "#/journal" && !state.me.token_session) return { tab: "journal", render: renderJournal };
   if (hash.startsWith("#/settings")) {
     return { tab: "settings", render: () => renderSettings(hash.split("/")[2] || "") };
   }
@@ -244,6 +246,11 @@ async function route(moveFocus = false) {
 }
 
 window.addEventListener("hashchange", () => { window.scrollTo(0, 0); route(true); });
+
+function renderJournal() {
+  const revision = ++viewRevision;
+  return showJournal($("#view"), api, () => revision === viewRevision);
+}
 
 // ---------------------------------------------------------------- today
 

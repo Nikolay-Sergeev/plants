@@ -21,7 +21,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
@@ -296,6 +296,7 @@ def init_db() -> None:
         );
         CREATE INDEX IF NOT EXISTS idx_tasks_plant ON tasks(plant_id);
         CREATE INDEX IF NOT EXISTS idx_events_plant ON events(plant_id, date);
+        CREATE INDEX IF NOT EXISTS idx_events_journal ON events(date, id);
         """
         )
         # Existing SQLite volumes gain Info without replacing or editing care notes.
@@ -1374,13 +1375,17 @@ async def save_photo(file: UploadFile) -> str:
     return name
 
 
+def event_label(kind: str) -> str:
+    return TASK_LABELS.get(kind, kind.capitalize())
+
+
 def event_dict(c, row) -> dict[str, Any]:
     return {
         "id": row["id"],
         "plant_id": row["plant_id"],
         "task_id": row["task_id"],
         "kind": row["kind"],
-        "label": TASK_LABELS.get(row["kind"], row["kind"].capitalize() if row["kind"] else ""),
+        "label": event_label(row["kind"]),
         "action": row["action"],
         "date": row["date"],
         "note": row["note"],
@@ -1389,6 +1394,43 @@ def event_dict(c, row) -> dict[str, Any]:
         "via": row["via"],
         "created_at": row["created_at"],
     }
+
+
+@app.get("/api/journal")
+def list_journal(
+    request: Request,
+    limit: int = Query(default=30, ge=1, le=100),
+    before_date: date | None = None,
+    before_id: int | None = Query(default=None, le=2**63 - 1, ge=-(2**63)),
+):
+    current_user(request)
+    if (before_date is None) != (before_id is None):
+        raise HTTPException(400, "Both journal cursor fields are required")
+    sql = """
+        SELECT e.id, e.plant_id, e.date, e.kind, e.action, e.note, e.photo,
+               p.name AS plant_name, p.photo AS plant_photo, t.label AS task_label
+        FROM events e JOIN plants p ON p.id = e.plant_id
+        LEFT JOIN tasks t ON t.id = e.task_id
+    """
+    params = []
+    if before_date is not None:
+        sql += " WHERE (e.date, e.id) < (?, ?)"
+        params.extend([before_date.isoformat(), before_id])
+    with db() as c:
+        rows = c.execute(sql + " ORDER BY e.date DESC, e.id DESC LIMIT ?", (*params, limit + 1)).fetchall()
+    items = []
+    for row in rows[:limit]:
+        item = dict(row)
+        item["label"] = item.pop("task_label") or event_label(item["kind"])
+        for field in ("photo", "plant_photo"):
+            if item[field]:
+                item[field] = f"/api/photos/{item[field]}"
+        items.append(item)
+    next_cursor = None
+    if len(rows) > limit:
+        last = items[-1]
+        next_cursor = {"before_date": last["date"], "before_id": last["id"]}
+    return {"items": items, "next_cursor": next_cursor}
 
 
 @app.get("/api/plants/{plant_id}/events")

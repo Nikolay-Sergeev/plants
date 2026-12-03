@@ -157,6 +157,27 @@ def test_due_logic_done_skip_snooze_and_backdate(tmp_path):
         assert c.delete(f"/api/events/{skip['id']}").status_code == 200
 
 
+def test_journal_paginates_care_and_notes_across_plants(tmp_path):
+    fresh(tmp_path)
+    with TestClient(main.app) as c:
+        assert c.get("/api/journal").status_code == 401
+        setup_admin(c)
+        fern = c.post("/api/plants", json={"name": "Fern", "tasks": [
+            {"kind": "water", "interval_days": 7, "last_done": days_ago(1)},
+        ]}).json()
+        jade = c.post("/api/plants", json={"name": "Jade"}).json()
+        c.post(f"/api/plants/{jade['id']}/events", data={"note": "New leaf", "date": days_ago(1)}).raise_for_status()
+        c.post(f"/api/plants/{fern['id']}/events", data={"note": "Older note", "date": days_ago(3)}).raise_for_status()
+
+        first = c.get("/api/journal", params={"limit": 1}).raise_for_status().json()
+        assert [(e["plant_name"], e["action"], e["note"]) for e in first["items"]] == [("Jade", "note", "New leaf")]
+        second = c.get("/api/journal", params={"limit": 1, **first["next_cursor"]}).raise_for_status().json()
+        assert [(e["plant_id"], e["label"], e["date"]) for e in second["items"]] == [(fern["id"], "Water", days_ago(1))]
+        last = c.get("/api/journal", params=second["next_cursor"]).raise_for_status().json()
+        assert [e["note"] for e in last["items"]] == ["Older note"]
+        assert last["next_cursor"] is None
+
+
 def test_winter_multiplier_and_task_override(tmp_path):
     fresh(tmp_path)
     with TestClient(main.app) as c:
@@ -282,6 +303,7 @@ def test_token_session_scope(tmp_path):
             ("DELETE", f"/api/plants/{pid}", None),
             ("DELETE", "/api/events/1", None),
             ("GET", f"/api/plants/{pid}/events", None),
+            ("GET", "/api/journal", None),
             ("GET", "/api/photos/nope.png", None),
             ("GET", "/api/weather", None),
             ("GET", "/api/weather/search?q=concord", None),
