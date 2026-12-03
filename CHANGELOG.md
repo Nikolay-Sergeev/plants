@@ -1,0 +1,16 @@
+# Changelog
+
+## Unreleased
+
+### Added
+
+- The Plant Journal shows care actions, notes, and photos from all plants, newest first. Entries share one heading per day, including when you load older entries.
+
+### Changed
+
+- The Journal uses the same typography, header alignment, and content width as the other Plants tabs.
+- Plants changes are committed, pushed, and deployed to the home server. The release workflow uses Conventional Commits and records each change in this changelog.
+
+### Fixed
+
+- An online connection failure during startup opens the sign-in page and preserves the requested tab. Offline launches still offer a retry.
