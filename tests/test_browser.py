@@ -643,6 +643,7 @@ def test_installed_shell_can_retry_after_offline_launch(app_url):
         page.reload(wait_until="domcontentloaded")
         expect(page.get_by_role("heading", name="Can't reach Plants")).to_be_visible()
         expect(page.get_by_role("heading", name="Today", exact=True)).to_have_count(0)
+        expect(page.get_by_role("link", name="Open sign-in")).to_be_visible()
 
         context.set_offline(False)
         page.get_by_role("button", name="Try again").click()
@@ -650,7 +651,7 @@ def test_installed_shell_can_retry_after_offline_launch(app_url):
         browser.close()
 
 
-def test_connection_error_can_open_fresh_sign_in(app_url):
+def test_online_connection_error_opens_fresh_sign_in(app_url):
     with sync_playwright() as p:
         browser = p.chromium.launch()
         page = browser.new_page()
@@ -659,18 +660,20 @@ def test_connection_error_can_open_fresh_sign_in(app_url):
         page.get_by_role("link", name="Plants", exact=True).click()
 
         session_check = f"{app_url}/api/me"
+        login_check = f"{app_url}/api/status"
         page.route(session_check, lambda route: route.abort())
+        page.route(login_check, lambda route: route.abort())
         destination = "#/plants"
-        page.reload(wait_until="domcontentloaded")
-        expect(page.get_by_role("heading", name="Can't reach Plants")).to_be_visible()
-
-        recovery = page.get_by_role("link", name="Open sign-in")
-        expect(recovery).to_be_visible()
-        with page.expect_navigation(wait_until="domcontentloaded") as navigation:
-            recovery.click()
+        with page.expect_response(f"{app_url}/login", timeout=5000) as navigation:
+            page.reload(wait_until="commit")
         response = navigation.value
-        assert response is not None and response.ok and not response.from_service_worker
+        assert response.ok and response.request.is_navigation_request() and not response.from_service_worker
         expect(page).to_have_url(f"{app_url}/login{destination}")
+        expect(page.get_by_role("heading", name="Can't reach Plants")).to_be_visible()
+        expect(page.get_by_role("link", name="Open sign-in")).to_have_count(0)
+
+        page.unroute(login_check)
+        page.get_by_role("button", name="Try again").click()
         expect(page.get_by_role("heading", name="Sign in", exact=True)).to_be_visible()
 
         page.unroute(session_check)

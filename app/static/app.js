@@ -29,6 +29,8 @@ class ApiError extends Error {
   }
 }
 
+class ApiConnectionError extends Error {}
+
 async function readApiResponse(response) {
   const text = await response.text();
   if (!text) return null;
@@ -51,7 +53,10 @@ async function api(path, opts = {}) {
     init.headers["Content-Type"] = "application/json";
     init.body = JSON.stringify(opts.body);
   }
-  const res = await fetch(path, init);
+  const res = await fetch(path, init).catch((error) => {
+    if (error instanceof TypeError) throw new ApiConnectionError(error.message, { cause: error });
+    throw error;
+  });
   if (res.status === 401 && !opts.allow401) {
     state.me = null;
     await showAuth();
@@ -1037,7 +1042,13 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
 function start() {
   const atLogin = location.pathname === "/login";
   const load = atLogin ? showAuth : boot;
-  load().catch(() => {
+  load().catch((error) => {
+    const loginUrl = `/login${location.hash}`;
+    if (!atLogin && navigator.onLine && error instanceof ApiConnectionError) {
+      // The browser handles certificate errors during a document navigation.
+      location.replace(loginUrl);
+      return;
+    }
     state.me = null;
     $("#top").hidden = true;
     $("#view").innerHTML = `<section class="card auth stack">
@@ -1045,7 +1056,7 @@ function start() {
       <p>Check your connection to the Plants server and try again.</p>
       <div class="row">
         <button class="primary" id="retry" type="button">Try again</button>
-        ${atLogin ? "" : `<a class="btn" href="/login${esc(location.hash)}">Open sign-in</a>`}
+        ${atLogin ? "" : `<a class="btn" href="${esc(loginUrl)}">Open sign-in</a>`}
       </div>
     </section>`;
     $("#retry").onclick = () => {
