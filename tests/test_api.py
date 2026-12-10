@@ -439,6 +439,8 @@ def test_export_import_roundtrip(tmp_path):
         setup_admin(c)
         p = c.post("/api/plants", json={"name": "Keep me"}).json()
         c.post(f"/api/plants/{p['id']}/events", files={"photo": ("x.png", PNG, "image/png")})
+        archived = c.post("/api/plants", json={"name": "Keep my memory"}).json()
+        assert c.put(f"/api/plants/{archived['id']}/archive", json={"archived": True}).is_success
         backup = c.get("/api/export").json()
         assert backup["app"] == "plants" and backup["photos"]
         c.delete(f"/api/plants/{p['id']}")
@@ -450,6 +452,44 @@ def test_export_import_roundtrip(tmp_path):
         assert "Keep me" in names
         photo = next(x for x in c.get("/api/plants").json() if x["name"] == "Keep me")["photo"]
         assert c.get(photo).status_code == 200
+        assert [x["name"] for x in c.get("/api/plants?archived=true").json()] == ["Keep my memory"]
+
+
+def test_archiving_preserves_the_record_and_pauses_care(tmp_path):
+    fresh(tmp_path)
+    with TestClient(main.app) as c, TestClient(main.app) as anon:
+        setup_admin(c)
+        plant = c.post("/api/plants", json={"name": "Fern", "room": "Kitchen"}).json()
+        path = f"/api/plants/{plant['id']}"
+        task = plant["tasks"][0]
+        quick = task["quick_links"]["done"]
+        before_due = {item["task_id"] for item in c.get("/api/due").json()["items"]}
+        assert task["id"] in before_due and anon.get(quick).status_code == 200
+        assert c.post(path + "/events", data={"note": "A new leaf", "main": "true"},
+                      files={"photo": ("fern.png", PNG, "image/png")}).status_code == 201
+        history = c.get(path + "/events").json()
+        photo = c.get(path).json()["photo"]
+
+        token = c.post("/api/tokens", json={"name": "Plant automation"}).json()["token"]
+        headers = {"Authorization": f"Bearer {token}"}
+        assert anon.put(path + "/archive", json={"archived": True}).status_code == 401
+        archived = c.put(path + "/archive", json={"archived": True}).json()
+        assert archived["archived_on"] == main.today().isoformat() and archived["next"] is None
+        assert plant["id"] not in {p["id"] for p in c.get("/api/plants").json()}
+        assert plant["id"] not in {p["id"] for p in c.get("/api/v1/plants", headers=headers).json()}
+        assert [p["id"] for p in c.get("/api/plants?archived=true").json()] == [plant["id"]]
+        assert {item["task_id"] for item in c.get("/api/due").json()["items"]} == before_due - {task["id"]}
+        assert c.post(f"/api/v1/tasks/{task['id']}/skip", headers=headers, json={}).status_code == 409
+        assert anon.post(quick, data={"a": "done"}).status_code == 409
+        assert c.get(path + "/events").json() == history
+        assert c.get("/api/journal").json()["items"][0]["note"] == "A new leaf"
+        assert c.get(path).json()["photo"] == photo and c.get(photo).content == PNG
+
+        restored = c.put(path + "/archive", json={"archived": False}).json()
+        assert restored["archived_on"] is None and restored["next"]["id"] == task["id"]
+        assert {item["task_id"] for item in c.get("/api/due").json()["items"]} == before_due
+        assert c.get("/api/plants?archived=true").json() == []
+        assert anon.post(quick, data={"a": "done"}).status_code == 200
 
 
 # ---------------------------------------------------------------- browser push
@@ -840,7 +880,8 @@ def test_plant_info_roundtrip_toggle_duplicate_backup_and_migration(tmp_path):
     main.init_db()
     with main.db() as db:
         assert 'info' in {r[1] for r in db.execute('PRAGMA table_info(plants)')}
-        assert db.execute('SELECT info FROM plants WHERE id=?', (pid,)).fetchone()['info'] == ''
+        migrated = db.execute('SELECT info, archived_on FROM plants WHERE id=?', (pid,)).fetchone()
+        assert migrated['info'] == '' and migrated['archived_on'] is None
 
 
 def test_docs_and_schema_require_auth(tmp_path):

@@ -1,14 +1,14 @@
 const CACHE_PREFIX = "plants-static-";
-const CACHE = CACHE_PREFIX + "v20";
+const CACHE = CACHE_PREFIX + "v21";
 const ASSETS = [
-  "/static/app.js?v=care-ui-15",
+  "/static/app.js?v=care-ui-16",
   "/static/journal.js?v=2",
   "/static/journal.css?v=2",
   "/static/push.js?v=1",
   "/static/settings.js?v=1",
   "/static/ui.js?v=1",
   "/static/weather.js?v=1",
-  "/static/style.css?v=care-ui-9",
+  "/static/style.css?v=care-ui-10",
   "/static/icon.svg?v=2",
   "/static/manifest.json?v=2",
   "/static/apple-touch-icon.png",

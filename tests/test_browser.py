@@ -86,6 +86,41 @@ def test_journal_groups_events_by_day_across_pages(tmp_path):
         proc.wait(timeout=5)
 
 
+def test_move_plant_to_graveyard_and_restore(app_url):
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_page(viewport={"width": 390, "height": 844})
+        sign_in(page, app_url)
+        name = "Memorial fern"
+        plant = page.request.post(f"{app_url}/api/plants", data={"name": name})
+        assert plant.ok
+        page.get_by_role("link", name="Plants", exact=True).click()
+        page.get_by_role("link", name="Graveyard", exact=True).click()
+        expect(page.get_by_text("The graveyard is empty.")).to_be_visible()
+        page.get_by_role("link", name="All plants").click()
+        page.get_by_role("link", name=re.compile(name)).click()
+
+        move = page.get_by_role("button", name="Move to graveyard")
+        dialog = page.get_by_role("dialog")
+        move.click()
+        dialog.get_by_role("button", name="Cancel").click()
+        expect(page.get_by_role("heading", name="Care tasks")).to_be_visible()
+        move.click()
+        dialog.get_by_role("button", name="Move to graveyard").click()
+        expect(page.get_by_role("heading", name="Graveyard")).to_be_visible()
+        page.get_by_role("link", name=re.compile(name)).click()
+        expect(page.get_by_text("In the graveyard")).to_be_visible()
+        expect(page.get_by_role("heading", name="Timeline")).to_be_visible()
+        expect(page.get_by_role("heading", name="Care tasks")).to_have_count(0)
+        assert page.evaluate("document.documentElement.scrollWidth") <= 390
+
+        page.get_by_role("button", name="Restore plant").click()
+        dialog.get_by_role("button", name="Restore plant").click()
+        expect(page.get_by_role("heading", name="Care tasks")).to_be_visible()
+        page.get_by_role("link", name="All plants").click()
+        expect(page.get_by_role("link", name=re.compile(name))).to_be_visible()
+
+
 @pytest.mark.parametrize("width,height", [(1920, 1080), (390, 844), (280, 650)])
 def test_core_flow_and_layout(app_url, width, height):
     with sync_playwright() as p:

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Move a plant to the Graveyard to keep its photos and history while pausing care tasks and reminders. Restore it to resume its care schedule.
+
 ## 0.4.0 (2026-12-03)
 
 ### Added

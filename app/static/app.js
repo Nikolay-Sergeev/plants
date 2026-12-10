@@ -8,6 +8,7 @@ import { showJournal } from "./journal.js?v=2";
 const dropIcon = glyph('<path d="M12 3c-3.4 4.4-6.5 7.7-6.5 11.5a6.5 6.5 0 0 0 13 0C18.5 10.7 15.4 7.4 12 3Zm-3 12a3 3 0 0 0 3 3"/>');
 const addIcon = glyph('<path d="M12 5v14M5 12h14"/>');
 const searchIcon = glyph('<circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/>');
+const graveIcon = glyph('<path d="M6 20V9a6 6 0 0 1 12 0v11M3 20h18M12 7v7m-3-4h6"/>');
 const moreIcon = glyph('<path d="M5 12h.01m6.99 0h.01m6.99 0h.01" stroke-width="3"/>');
 const selectIcon = glyph('<rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8 12 2.5 2.5L16 9"/>');
 const KINDS = [["water", "Water"], ["fertilize", "Fertilize"], ["mist", "Mist"], ["repot", "Repot"], ["rotate", "Rotate"], ["custom", "Custom"]];
@@ -210,6 +211,7 @@ async function boot() {
 function routeFor(hash) {
   const plant = hash.match(/^#\/plant\/(\d+)/);
   if (plant) return { tab: "plants", render: () => renderPlant(Number(plant[1])) };
+  if (hash === "#/plants/graveyard") return { tab: "plants", render: renderGraveyard };
   if (hash.startsWith("#/plants")) return { tab: "plants", render: renderPlants };
   if (hash === "#/journal" && !state.me.token_session) return { tab: "journal", render: renderJournal };
   if (hash.startsWith("#/settings")) {
@@ -575,7 +577,8 @@ function plantCard(plant) {
   const next = plant.next;
   const due = next?.days <= 0
     ? `<span class="due-date ${next.state}">${next.days < 0 ? "Overdue" : "Due today"}</span>` : "";
-  const meta = [esc(plant.room), due].filter(Boolean).join(" · ");
+  const meta = plant.archived_on
+    ? `Moved ${fmtDate(plant.archived_on)}` : [esc(plant.room), due].filter(Boolean).join(" · ");
   return `<a class="plant-card" href="#/plant/${plant.id}">${thumb(plant.photo)}
     <div class="pc-body"><div class="pc-name">${esc(plant.name)}</div>
       ${meta ? `<div class="pc-meta muted">${meta}</div>` : ""}
@@ -597,7 +600,11 @@ async function renderPlants() {
   if (!rooms.includes(state.plantRoom)) state.plantRoom = "";
   $("#view").innerHTML = `
     <header class="pagehead"><h1>Plants</h1>
-      <button class="compact-add" id="add-plant" aria-label="Add plant">${addIcon}<span>Add plant</span></button></header>
+      <div class="row">
+        <a class="btn ghost" href="#/plants/graveyard">${graveIcon}Graveyard</a>
+        <button class="compact-add" id="add-plant" aria-label="Add plant">${addIcon}<span>Add plant</span></button>
+      </div>
+    </header>
     <div class="toolbar"><div class="search-field">${searchIcon}<input type="search" id="plant-search" placeholder="Search" value="${esc(state.search)}" aria-label="Search plants"></div>
       ${roomPicker("plant-room", rooms, state.plantRoom)}</div>
     <p class="sr-only" id="plant-count" role="status"></p>
@@ -613,6 +620,21 @@ async function renderPlants() {
   $("#plant-search").oninput = (e) => { state.search = e.target.value; draw(); };
   if ($("#plant-room")) $("#plant-room").onchange = (e) => { state.plantRoom = e.currentTarget.value; draw(); };
   $("#add-plant").onclick = () => plantForm(null);
+}
+
+async function renderGraveyard() {
+  const revision = ++viewRevision;
+  const plants = await api("/api/plants?archived=true");
+  if (revision !== viewRevision) return;
+  $("#view").innerHTML = `
+    <a class="back-link" href="#/plants">‹ All plants</a>
+    <header class="pagehead"><div><h1>Graveyard</h1>
+      <p class="muted">Photos and memories of plants you’ve said goodbye to.</p>
+    </div></header>
+    <div class="graveyard-list">
+      ${plants.length ? `<div class="grid">${plants.map(plantCard).join("")}</div>` :
+        '<p class="card empty">The graveyard is empty.</p>'}
+    </div>`;
 }
 
 // ---------------------------------------------------------------- plant detail
@@ -634,22 +656,28 @@ async function renderPlant(id) {
   const photos = events.filter((e) => e.photo).sort((a, b) => (a.date === b.date ? a.id - b.id : a.date < b.date ? -1 : 1));
   const growth = feature("growth_timeline");
   const photo = !limited && p.photo;
+  const archived = Boolean(p.archived_on);
   $("#view").innerHTML = `
-    <a class="back-link" href="#/plants">‹ All plants</a>
+    ${archived ? '<a class="back-link" href="#/plants/graveyard">‹ Graveyard</a>' :
+      '<a class="back-link" href="#/plants">‹ All plants</a>'}
     <div class="hero ${photo ? "hero-with-photo" : ""}">
       ${photo ? `<div class="hero-photo"><img src="${esc(photo)}" alt="${esc(p.name)}"></div>` : ""}
       <div>
         <h1>${photo ? "" : `<span class="summary-icon" aria-hidden="true">${leafIcon}</span>`}${esc(p.name)}</h1>
+        ${archived ? `<p class="graveyard-status">${graveIcon}<span><strong>In the graveyard</strong>
+          <span class="muted">Moved ${fmtDate(p.archived_on)} · Care paused</span></span></p>` : ""}
         <dl class="facts">${facts.map(([k, v]) => `<div class="fact"><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
         <div class="row">
-          <button class="primary" id="add-photo">Add photo or note</button>
+          ${archived && !limited ? '<button class="primary" id="archive-plant">Restore plant</button>' : ""}
+          <button class="${archived ? "" : "primary"}" id="add-photo">Add photo or note</button>
           <button id="edit-plant">Edit</button>
-          ${dueNow ? `<button class="ghost" id="snooze-plant">Snooze plant</button>` : ""}
-          ${limited ? "" : '<button class="ghost" id="dup-plant">Duplicate</button>'}
+          ${!archived && dueNow ? '<button class="ghost" id="snooze-plant">Snooze plant</button>' : ""}
+          ${!archived && !limited ? `<button class="ghost" id="dup-plant">Duplicate</button>
+            <button class="ghost" id="archive-plant">${graveIcon}Move to graveyard</button>` : ""}
         </div>
       </div>
     </div>
-    <section class="card settings-section">
+    ${archived ? "" : `<section class="card settings-section">
       <div class="pagehead"><h2 style="margin:0">Care tasks</h2><button class="small" id="add-task">Add task</button></div>
       <div id="tasks">${p.tasks.length ? p.tasks.map((t) => `
         <div class="task">
@@ -666,7 +694,7 @@ async function renderPlant(id) {
             ${limited ? "" : `<button class="ghost" data-edit-task="${t.id}" aria-label="Edit ${esc(t.label)} task">Edit</button>`}
           </div>
         </div>`).join("") : '<p class="muted">No care tasks yet.</p>'}</div>
-    </section>
+    </section>`}
     ${p.notes || p.care_source ? `<section class="card settings-section"><h2>Care notes</h2>
       ${p.notes ? `<div class="notes">${esc(p.notes)}</div>` : ""}
       ${p.care_source ? `<p class="hint">Source: <a href="${esc(p.care_source)}" target="_blank" rel="noopener">${esc(p.care_source.replace(/^https?:\/\//, "").split("/")[0])}</a></p>` : ""}
@@ -703,7 +731,8 @@ async function renderPlant(id) {
   bindCareButtons($("#view"), again);
   $("#edit-plant").onclick = () => plantForm(p);
   $("#add-photo").onclick = () => photoModal(p, again);
-  $("#add-task").onclick = () => taskForm(p, null, again);
+  if ($("#add-task")) $("#add-task").onclick = () => taskForm(p, null, again);
+  if ($("#archive-plant")) $("#archive-plant").onclick = () => archivePlantModal(p, again);
   $$("[data-edit-task]").forEach((b) => (b.onclick = () => taskForm(p, p.tasks.find((t) => t.id === Number(b.dataset.editTask)), again)));
   if ($("#snooze-plant")) $("#snooze-plant").onclick = () => snoozeMenu((days) => snoozePlant(id, days, again));
   $$("[data-growth]").forEach((b) => (b.onclick = () => growthViewer(p, photos, Number(b.dataset.growth))));
@@ -725,6 +754,37 @@ async function renderPlant(id) {
     if (!confirm(`Delete ${p.name} and its whole history and photos?`)) return;
     try { await api(`/api/plants/${id}`, { method: "DELETE" }); toast("Plant deleted"); location.hash = "#/plants"; } catch (err) { fail(err); }
   };
+}
+
+function archivePlantModal(plant, afterRestore) {
+  const archive = !plant.archived_on;
+  const hash = location.hash;
+  const label = archive ? "Move to graveyard" : "Restore plant";
+  const details = archive
+    ? "Its photos and history will stay in Plants. Care tasks and reminders will pause."
+    : "It will return to your plant list and its existing care schedule will resume.";
+  openModal(`<h2>${archive ? "Move" : "Restore"} ${esc(plant.name)}?</h2>
+    <p>${details}</p>
+    <div class="sheet-actions">
+      <button type="button" data-close>Cancel</button>
+      <button type="button" class="primary" id="confirm-archive">${label}</button>
+    </div>`, (sheet) => {
+    const button = $("#confirm-archive", sheet);
+    button.onclick = async () => {
+      button.disabled = true;
+      try {
+        await api(`/api/plants/${plant.id}/archive`, { method: "PUT", body: { archived: archive } });
+        if (location.hash !== hash) return;
+        if (button.isConnected) closeModal();
+        toast(archive ? "Moved to graveyard" : "Plant restored");
+        if (archive) location.hash = "#/plants/graveyard";
+        else await afterRestore();
+      } catch (err) {
+        button.disabled = false;
+        if (location.hash === hash) fail(err);
+      }
+    };
+  });
 }
 
 function isoDays(a, b) {

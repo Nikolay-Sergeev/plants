@@ -111,12 +111,15 @@ def check_date(value: str | None) -> str | None:
 
 
 @contextmanager
-def db():
+def db(*, write: bool = False):
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys=ON")
     conn.execute("PRAGMA journal_mode=WAL")
     try:
+        if write:
+            # Keep the active-plant check and the care write in the same transaction.
+            conn.execute("BEGIN IMMEDIATE")
         yield conn
         conn.commit()
     finally:
@@ -248,6 +251,7 @@ def init_db() -> None:
           info TEXT NOT NULL DEFAULT '',
           care_source TEXT NOT NULL DEFAULT '',
           outdoor INTEGER NOT NULL DEFAULT 0,
+          archived_on TEXT,
           photo TEXT,
           created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
           created_at TEXT NOT NULL,
@@ -299,9 +303,11 @@ def init_db() -> None:
         CREATE INDEX IF NOT EXISTS idx_events_journal ON events(date, id);
         """
         )
-        # Existing SQLite volumes gain Info without replacing or editing care notes.
-        if "info" not in {row[1] for row in c.execute("PRAGMA table_info(plants)")}:
+        plant_columns = {row[1] for row in c.execute("PRAGMA table_info(plants)")}
+        if "info" not in plant_columns:
             c.execute("ALTER TABLE plants ADD COLUMN info TEXT NOT NULL DEFAULT ''")
+        if "archived_on" not in plant_columns:
+            c.execute("ALTER TABLE plants ADD COLUMN archived_on TEXT")
         # Sessions created before token sign-in was scoped can't be told apart, so
         # everyone signs in again once rather than letting an old token session keep full access.
         if "via_token" not in {row[1] for row in c.execute("PRAGMA table_info(sessions)")}:
@@ -646,7 +652,9 @@ def plant_dict(c, row, season=None) -> dict[str, Any]:
         for t in c.execute("SELECT * FROM tasks WHERE plant_id=? ORDER BY id", (row["id"],))
     ]
     tasks.sort(key=lambda t: (t["days"], t["id"]))
-    with_quick_links(c, tasks)
+    archived_on = row["archived_on"]
+    if not archived_on:
+        with_quick_links(c, tasks)
     return {
         "id": row["id"],
         "name": row["name"],
@@ -661,17 +669,20 @@ def plant_dict(c, row, season=None) -> dict[str, Any]:
         "info": row["info"],
         "care_source": row["care_source"],
         "outdoor": bool(row["outdoor"]),
+        "archived_on": archived_on,
         "photo": f"/api/photos/{row['photo']}" if row["photo"] else None,
         "added_by": display_user(c, row["created_by"]) or "System",
         "tasks": tasks,
-        "next": tasks[0] if tasks else None,
+        "next": tasks[0] if tasks and not archived_on else None,
     }
 
 
-def get_plant_row(c, plant_id: int):
+def get_plant_row(c, plant_id: int, *, require_active: bool = False):
     row = c.execute("SELECT * FROM plants WHERE id=?", (plant_id,)).fetchone()
     if not row:
         raise HTTPException(404, "Plant not found")
+    if require_active and row["archived_on"]:
+        raise HTTPException(409, "This plant is in the graveyard. Restore it to resume care.")
     return row
 
 
@@ -679,6 +690,7 @@ def get_task_row(c, task_id: int):
     row = c.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone()
     if not row:
         raise HTTPException(404, "Task not found")
+    get_plant_row(c, row["plant_id"], require_active=True)
     return row
 
 
@@ -889,7 +901,9 @@ def rooms_list(c) -> list[dict[str, Any]]:
         {
             "id": r["id"],
             "name": r["name"],
-            "plants": c.execute("SELECT COUNT(*) FROM plants WHERE room_id=?", (r["id"],)).fetchone()[0],
+            "plants": c.execute(
+                "SELECT COUNT(*) FROM plants WHERE room_id=? AND archived_on IS NULL", (r["id"],)
+            ).fetchone()[0],
         }
         for r in c.execute("SELECT * FROM rooms ORDER BY sort, name COLLATE NOCASE")
     ]
@@ -992,12 +1006,20 @@ def patch_plant(c, plant_id: int, body: PlantPatch | PlantIn) -> None:
         c.execute(f"UPDATE plants SET {cols} WHERE id=?", (*fields.values(), row["id"]))
 
 
+def plants_list(c, archived: bool) -> list[dict[str, Any]]:
+    season = season_config(c)
+    rows = c.execute(
+        "SELECT * FROM plants WHERE (archived_on IS NOT NULL)=? ORDER BY archived_on DESC, name COLLATE NOCASE",
+        (archived,),
+    )
+    return [plant_dict(c, row, season) for row in rows]
+
+
 @app.get("/api/plants")
-def list_plants(request: Request):
+def list_plants(request: Request, archived: bool = False):
     current_user(request)
     with db() as c:
-        season = season_config(c)
-        return [plant_dict(c, r, season) for r in c.execute("SELECT * FROM plants ORDER BY name COLLATE NOCASE")]
+        return plants_list(c, archived)
 
 
 @app.get("/api/plants/{plant_id}")
@@ -1024,6 +1046,22 @@ def update_plant(plant_id: int, body: PlantIn, request: Request):
         return plant_dict(c, get_plant_row(c, plant_id))
 
 
+class PlantArchiveIn(BaseModel):
+    archived: bool
+
+
+@app.put("/api/plants/{plant_id}/archive")
+def set_plant_archived(plant_id: int, body: PlantArchiveIn, request: Request):
+    current_user(request)
+    with db(write=True) as c:
+        row = get_plant_row(c, plant_id)
+        if bool(row["archived_on"]) != body.archived:
+            archived_on = today().isoformat() if body.archived else None
+            c.execute("UPDATE plants SET archived_on=?, updated_at=? WHERE id=?", (archived_on, now_iso(), plant_id))
+            row = get_plant_row(c, plant_id)
+        return plant_dict(c, row)
+
+
 @app.delete("/api/plants/{plant_id}")
 def delete_plant(plant_id: int, request: Request):
     current_user(request)
@@ -1039,8 +1077,8 @@ def delete_plant(plant_id: int, request: Request):
 @app.post("/api/plants/{plant_id}/duplicate", status_code=201)
 def duplicate_plant(plant_id: int, request: Request):
     user = current_user(request)
-    with db() as c:
-        row = get_plant_row(c, plant_id)
+    with db(write=True) as c:
+        row = get_plant_row(c, plant_id, require_active=True)
         stamp = now_iso()
         pid = c.execute(
             """INSERT INTO plants(name,species,room_id,acquired,pot_size,pot_material,light,notes,info,
@@ -1066,8 +1104,8 @@ def duplicate_plant(plant_id: int, request: Request):
 @app.post("/api/plants/{plant_id}/tasks", status_code=201)
 def add_task(plant_id: int, body: TaskIn, request: Request):
     user = current_user(request)
-    with db() as c:
-        get_plant_row(c, plant_id)
+    with db(write=True) as c:
+        get_plant_row(c, plant_id, require_active=True)
         insert_tasks(c, plant_id, [body])
         seed_last_done(c, plant_id, [body], user["id"])
         return plant_dict(c, get_plant_row(c, plant_id))
@@ -1076,7 +1114,7 @@ def add_task(plant_id: int, body: TaskIn, request: Request):
 @app.put("/api/tasks/{task_id}")
 def update_task(task_id: int, body: TaskIn, request: Request):
     current_user(request)
-    with db() as c:
+    with db(write=True) as c:
         task = get_task_row(c, task_id)
         c.execute(
             "UPDATE tasks SET kind=?, label=?, interval_days=?, winter_interval_days=? WHERE id=?",
@@ -1088,14 +1126,14 @@ def update_task(task_id: int, body: TaskIn, request: Request):
 @app.delete("/api/tasks/{task_id}")
 def delete_task(task_id: int, request: Request):
     current_user(request)
-    with db() as c:
+    with db(write=True) as c:
         task = get_task_row(c, task_id)
         c.execute("DELETE FROM tasks WHERE id=?", (task_id,))
         return plant_dict(c, get_plant_row(c, task["plant_id"]))
 
 
 def care_endpoint(task_id: int, action: str, body: CareIn, user_id: int, via: str = ""):
-    with db() as c:
+    with db(write=True) as c:
         task = get_task_row(c, task_id)
         apply_care(c, task, action, user_id, when=body.date, days=body.days, note=body.note, via=via)
         return plant_dict(c, get_plant_row(c, task["plant_id"]))
@@ -1123,7 +1161,7 @@ class SnoozeIn(BaseModel):
 
 def snooze_plant(c, plant_id: int, days: int, user_id: int | None, via: str = "") -> int:
     """Snooze everything on a plant that's due today or overdue. Returns how many tasks moved."""
-    get_plant_row(c, plant_id)
+    get_plant_row(c, plant_id, require_active=True)
     season = season_config(c)
     tasks = c.execute("SELECT * FROM tasks WHERE plant_id=?", (plant_id,)).fetchall()
     due = [t for t in tasks if task_status(t, season)["days"] <= 0]
@@ -1143,7 +1181,7 @@ def unsnooze_task(c, task_id: int) -> dict[str, Any]:
 @app.post("/api/plants/{plant_id}/snooze")
 def plant_snooze(plant_id: int, body: SnoozeIn, request: Request):
     user = current_user(request)
-    with db() as c:
+    with db(write=True) as c:
         n = snooze_plant(c, plant_id, body.days, user["id"])
         return {"count": n, "plant": plant_dict(c, get_plant_row(c, plant_id))}
 
@@ -1151,14 +1189,14 @@ def plant_snooze(plant_id: int, body: SnoozeIn, request: Request):
 @app.post("/api/tasks/{task_id}/unsnooze")
 def task_unsnooze(task_id: int, request: Request):
     current_user(request)
-    with db() as c:
+    with db(write=True) as c:
         return unsnooze_task(c, task_id)
 
 
 @app.post("/api/care/batch")
 def batch_care(body: BatchIn, request: Request):
     user = current_user(request)
-    with db() as c:
+    with db(write=True) as c:
         tasks = [get_task_row(c, tid) for tid in dict.fromkeys(body.task_ids)]
         for task in tasks:
             apply_care(c, task, body.action, user["id"], when=body.date, days=body.days, note=body.note)
@@ -1168,7 +1206,7 @@ def batch_care(body: BatchIn, request: Request):
 def due_items(c, horizon: int = 7) -> list[dict[str, Any]]:
     season = season_config(c)
     items = []
-    for p in c.execute("SELECT * FROM plants ORDER BY name COLLATE NOCASE").fetchall():
+    for p in c.execute("SELECT * FROM plants WHERE archived_on IS NULL ORDER BY name COLLATE NOCASE").fetchall():
         room = c.execute("SELECT name FROM rooms WHERE id=?", (p["room_id"],)).fetchone() if p["room_id"] else None
         for t in c.execute("SELECT * FROM tasks WHERE plant_id=?", (p["id"],)):
             td = task_dict(t, season)
@@ -1238,7 +1276,7 @@ def quick_find(c, token: str, request: Request):
     row = None
     if re.fullmatch(r"[A-Za-z0-9_-]{16,64}", token or ""):
         row = c.execute(
-            """SELECT t.*, p.name AS plant_name FROM quick_links q JOIN tasks t ON t.id=q.task_id
+            """SELECT t.*, p.name AS plant_name, p.archived_on FROM quick_links q JOIN tasks t ON t.id=q.task_id
             JOIN plants p ON p.id=t.plant_id WHERE q.token=?""",
             (token,),
         ).fetchone()
@@ -1262,6 +1300,7 @@ def quick_words(task, action: str, days: int | None) -> str:
 
 QUICK_OFF = '<div class="big">🔒</div><h1>Link not active</h1><p>Quick links are turned off, or this link was reset. Open Plants to log care.</p>'
 QUICK_BAD = '<div class="big">🤔</div><h1>Link not found</h1><p>This quick link doesn\'t exist anymore. The task may have been deleted or the links reset.</p>'
+QUICK_ARCHIVED = '<div class="big">🪦</div><h1>Care paused</h1><p>This plant is in the graveyard. Restore it in Plants to resume care.</p>'
 
 
 @app.get("/q/{token}", include_in_schema=False)
@@ -1275,6 +1314,8 @@ def quick_open(token: str, request: Request, a: str = "done", days: int | None =
         task = quick_find(c, token, request)
         if not task:
             return quick_page("Link not found", QUICK_BAD, 404)
+        if task["archived_on"]:
+            return quick_page("Care paused", QUICK_ARCHIVED, 409)
         action, days = quick_action(a, days)
         name = html.escape(task["plant_name"])
         label = TASK_LABELS.get(task["kind"], "Care") if not task["label"] else task["label"]
@@ -1291,12 +1332,14 @@ def quick_submit(token: str, request: Request, a: str = Form(default="done"), da
     denied = quick_denied(request)
     if denied:
         return denied
-    with db() as c:
+    with db(write=True) as c:
         if not feature_on(c, "quick_links"):
             return quick_page("Link not active", QUICK_OFF, 404)
         task = quick_find(c, token, request)
         if not task:
             return quick_page("Link not found", QUICK_BAD, 404)
+        if task["archived_on"]:
+            return quick_page("Care paused", QUICK_ARCHIVED, 409)
         action, n = quick_action(a, int(days) if days.isdigit() else None)
         name = html.escape(task["plant_name"])
         base = get_setting(c, "public_url", "").strip().rstrip("/") or ""
@@ -1991,11 +2034,10 @@ def revoke_token(item_id: int, request: Request):
 
 
 @app.get("/api/v1/plants", tags=["v1"], summary="List plants with their care tasks and next due dates")
-def v1_plants(request: Request):
+def v1_plants(request: Request, archived: bool = False):
     token_auth(request)
     with db() as c:
-        season = season_config(c)
-        return [plant_dict(c, r, season) for r in c.execute("SELECT * FROM plants ORDER BY name COLLATE NOCASE")]
+        return plants_list(c, archived)
 
 
 @app.get("/api/v1/plants/{plant_id}", tags=["v1"], summary="Get one plant")
@@ -2025,8 +2067,8 @@ def v1_patch_plant(plant_id: int, body: PlantPatch, request: Request):
 @app.post("/api/v1/plants/{plant_id}/tasks", tags=["v1"], status_code=201, summary="Add a care task to a plant")
 def v1_add_task(plant_id: int, body: TaskIn, request: Request):
     token, user = token_auth(request)
-    with db() as c:
-        get_plant_row(c, plant_id)
+    with db(write=True) as c:
+        get_plant_row(c, plant_id, require_active=True)
         insert_tasks(c, plant_id, [body])
         seed_last_done(c, plant_id, [body], user["id"], via=token["name"])
         return plant_dict(c, get_plant_row(c, plant_id))
@@ -2042,7 +2084,7 @@ def v1_due(request: Request, days: int = 7):
 @app.post("/api/v1/tasks/{task_id}/unsnooze", tags=["v1"], summary="Clear a snooze so the task is due on its normal date")
 def v1_unsnooze(task_id: int, request: Request):
     token_auth(request)
-    with db() as c:
+    with db(write=True) as c:
         return unsnooze_task(c, task_id)
 
 
@@ -2056,7 +2098,7 @@ def v1_care(task_id: int, action: Literal["done", "skip", "snooze"], body: CareI
           summary="Snooze everything due on a plant for N days")
 def v1_plant_snooze(plant_id: int, body: SnoozeIn, request: Request):
     token, user = token_auth(request)
-    with db() as c:
+    with db(write=True) as c:
         n = snooze_plant(c, plant_id, body.days, user["id"], via=token["name"])
         return {"count": n, "plant": plant_dict(c, get_plant_row(c, plant_id))}
 
