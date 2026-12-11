@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Plant pages use a compact header and matching controls on desktop and phones. Done, Add task, and Add photo or note stay visible. Plant, task, and timeline actions each open from their own controls.
+
 ## 0.5.0 (2026-12-10)
 
 ### Added

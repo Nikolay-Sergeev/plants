@@ -10,6 +10,7 @@ const addIcon = glyph('<path d="M12 5v14M5 12h14"/>');
 const searchIcon = glyph('<circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/>');
 const graveIcon = glyph('<path d="M6 20V9a6 6 0 0 1 12 0v11M3 20h18M12 7v7m-3-4h6"/>');
 const moreIcon = glyph('<path d="M5 12h.01m6.99 0h.01m6.99 0h.01" stroke-width="3"/>');
+const doneIcon = glyph('<path d="m5 12 4 4L19 6"/>');
 const selectIcon = glyph('<rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8 12 2.5 2.5L16 9"/>');
 const KINDS = [["water", "Water"], ["fertilize", "Fertilize"], ["mist", "Mist"], ["repot", "Repot"], ["rotate", "Rotate"], ["custom", "Custom"]];
 // Starting intervals when a task type is picked; always editable.
@@ -481,18 +482,8 @@ async function batchAction(action, confirmed = false) {
 }
 
 function bindCareButtons(root, after) {
-  $$("[data-act]", root).forEach((b) => (b.onclick = async (e) => {
-    e.preventDefault();
-    const id = Number(b.dataset.id);
-    const act = b.dataset.act;
-    if (act === "snooze") {
-      const whole = Number(b.dataset.plantdue) > 1 ? { plant: Number(b.dataset.plant), name: b.dataset.name, count: Number(b.dataset.plantdue) } : null;
-      return snoozeMenu((days, all) => (all ? snoozePlant(whole.plant, days, after) : care(id, "snooze", { days }, after)), whole);
-    }
-    if (act === "unsnooze") return unsnooze(id, after);
-    if (act === "copylink") return copyQuickLink(b.dataset.link);
-    if (act === "log") return logCareModal(id, after);
-    if (act === "done" && b.closest(".due")) {
+  $$('[data-act="done"]', root).forEach((b) => (b.onclick = () => {
+    if (b.closest(".due")) {
       const row = b.closest(".due");
       $$(".due-confirm", root).forEach((panel) => { if (panel !== $(".due-confirm", row)) panel.hidden = true; });
       const panel = $(".due-confirm", row);
@@ -500,7 +491,7 @@ function bindCareButtons(root, after) {
       $("[data-confirm-done]", panel).focus();
       return;
     }
-    care(id, act, {}, after);
+    care(Number(b.dataset.id), "done", {}, after);
   }));
 }
 
@@ -639,6 +630,78 @@ async function renderGraveyard() {
 
 // ---------------------------------------------------------------- plant detail
 
+function plantActionDialog(title, context, actions) {
+  const choices = actions.filter(Boolean);
+  openModal(`<h2>${title}</h2><p class="plant-action-context muted">${esc(context)}</p>
+    <div class="menu plant-action-list">${choices.map(({ label, danger }) =>
+      `<button class="plant-control${danger ? " danger" : ""}">${label}</button>`).join("")}</div>
+    <div class="sheet-actions"><button class="plant-control" data-close>Close</button></div>`, (sheet) => {
+    $$(".plant-action-list button", sheet).forEach((button, index) => {
+      button.onclick = () => { closeModal(); choices[index].run(); };
+    });
+  });
+}
+
+function plantActions(plant, dueNow, limited, after) {
+  plantActionDialog("Plant actions", plant.name, [
+    { label: "Edit plant", run: () => plantForm(plant) },
+    !plant.archived_on && dueNow > 0 && {
+      label: "Snooze all due tasks",
+      run: () => snoozeMenu((days) => snoozePlant(plant.id, days, after)),
+    },
+    !plant.archived_on && !limited && { label: "Duplicate plant", run: async () => {
+      try {
+        const copy = await api(`/api/plants/${plant.id}/duplicate`, { method: "POST" });
+        toast("Duplicated");
+        location.hash = `#/plant/${copy.id}`;
+      } catch (err) { fail(err); }
+    } },
+    !plant.archived_on && !limited && { label: "Move to graveyard", run: () => archivePlantModal(plant, after) },
+    !limited && { label: "Delete plant", danger: true, run: async () => {
+      if (!confirm(`Delete ${plant.name} and its whole history and photos?`)) return;
+      try {
+        await api(`/api/plants/${plant.id}`, { method: "DELETE" });
+        toast("Plant deleted");
+        location.hash = "#/plants";
+      } catch (err) { fail(err); }
+    } },
+  ]);
+}
+
+function taskActions(plant, task, dueNow, limited, after) {
+  const id = task.id;
+  const whole = task.days <= 0 && dueNow > 1 ? { plant: plant.id, name: plant.name, count: dueNow } : null;
+  plantActionDialog("Task actions", task.label, [
+    { label: "Log with date or note", run: () => logCareModal(id, after) },
+    task.snoozed
+      ? { label: "Unsnooze", run: () => unsnooze(id, after) }
+      : { label: "Snooze", run: () => snoozeMenu((days, all) =>
+        all ? snoozePlant(plant.id, days, after) : care(id, "snooze", { days }, after), whole) },
+    { label: "Skip this check", run: () => care(id, "skip", {}, after) },
+    !limited && { label: "Edit task", run: () => taskForm(plant, task, after) },
+    task.quick_links && { label: "Copy quick link", run: () => copyQuickLink(task.quick_links.done) },
+  ]);
+}
+
+function timelineActions(plant, entry, context, after) {
+  plantActionDialog("Timeline entry", context, [
+    entry.photo && entry.photo !== plant.photo && { label: "Use as main photo", run: async () => {
+      try {
+        await api(`/api/plants/${plant.id}/main-photo?event_id=${entry.id}`, { method: "POST" });
+        await after();
+      } catch (err) { fail(err); }
+    } },
+    { label: "Delete entry", danger: true, run: async () => {
+      if (!confirm("Delete this timeline entry?")) return;
+      try {
+        await api(`/api/events/${entry.id}`, { method: "DELETE" });
+        toast("Entry deleted");
+        await after();
+      } catch (err) { fail(err); }
+    } },
+  ]);
+}
+
 async function renderPlant(id) {
   const revision = ++viewRevision;
   const limited = state.me && state.me.token_session;
@@ -647,113 +710,131 @@ async function renderPlant(id) {
     limited ? Promise.resolve([]) : api(`/api/plants/${id}/events`),
   ]);
   if (revision !== viewRevision) return;
-  const facts = [
-    ["Species", p.species], ["Room", p.room], ["Light", p.light], ["Pot", [p.pot_size, p.pot_material].filter(Boolean).join(", ")],
-    ["Acquired", fmtDate(p.acquired)], ["Where", p.outdoor ? "Outdoor" : "Indoor"], ["Added by", p.added_by],
-  ].filter(([, v]) => v);
-  const actLabel = { done: "Done", skip: "Skipped", snooze: "Snoozed", photo: "Photo", note: "Note" };
   const dueNow = p.tasks.filter((t) => t.days <= 0).length;
-  const photos = events.filter((e) => e.photo).sort((a, b) => (a.date === b.date ? a.id - b.id : a.date < b.date ? -1 : 1));
-  const growth = feature("growth_timeline");
+  const photos = events.filter((e) => e.photo).sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
   const photo = !limited && p.photo;
   const archived = Boolean(p.archived_on);
   $("#view").innerHTML = `
-    ${archived ? '<a class="back-link" href="#/plants/graveyard">‹ Graveyard</a>' :
-      '<a class="back-link" href="#/plants">‹ All plants</a>'}
-    <div class="hero ${photo ? "hero-with-photo" : ""}">
-      ${photo ? `<div class="hero-photo"><img src="${esc(photo)}" alt="${esc(p.name)}"></div>` : ""}
-      <div>
-        <h1>${photo ? "" : `<span class="summary-icon" aria-hidden="true">${leafIcon}</span>`}${esc(p.name)}</h1>
-        ${archived ? `<p class="graveyard-status">${graveIcon}<span><strong>In the graveyard</strong>
-          <span class="muted">Moved ${fmtDate(p.archived_on)} · Care paused</span></span></p>` : ""}
-        <dl class="facts">${facts.map(([k, v]) => `<div class="fact"><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
-        <div class="row">
-          ${archived && !limited ? '<button class="primary" id="archive-plant">Restore plant</button>' : ""}
-          <button class="${archived ? "" : "primary"}" id="add-photo">Add photo or note</button>
-          <button id="edit-plant">Edit</button>
-          ${!archived && dueNow ? '<button class="ghost" id="snooze-plant">Snooze plant</button>' : ""}
-          ${!archived && !limited ? `<button class="ghost" id="dup-plant">Duplicate</button>
-            <button class="ghost" id="archive-plant">${graveIcon}Move to graveyard</button>` : ""}
+    <div class="plant-detail">
+      <a class="back-link" href="${archived ? "#/plants/graveyard" : "#/plants"}">‹ ${archived ? "Graveyard" : "All plants"}</a>
+      <header class="plant-summary ${photo ? "has-photo" : ""}">
+        ${photo ? `<img class="plant-cover" src="${esc(photo)}" alt="">` : ""}
+        <div class="plant-identity">
+          <h1>${esc(p.name)}</h1>
+          ${p.species ? `<p class="plant-species">${esc(p.species)}</p>` : ""}
+          ${p.room ? `<p class="plant-room muted">${esc(p.room)}</p>` : ""}
+          ${archived ? `<p class="graveyard-status">${graveIcon}<span><strong>In the graveyard</strong>
+            <span class="muted">Moved ${fmtDate(p.archived_on)} · Care paused</span></span></p>` : ""}
+        </div>
+        <div class="plant-summary-actions row">
+          ${archived && !limited ? '<button class="plant-control primary" id="restore-plant">Restore plant</button>' : ""}
+          <button class="plant-control" id="add-photo">${addIcon}Add photo or note</button>
+          <button class="plant-control" id="plant-actions" aria-haspopup="dialog">${moreIcon}Plant actions</button>
+        </div>
+      </header>
+      ${archived ? "" : `<section class="card plant-care" aria-labelledby="care-tasks-title">
+        <div class="plant-section-heading">
+          <h2 id="care-tasks-title">Care tasks</h2>
+          <button class="plant-control" id="add-task">${addIcon}Add task</button>
+        </div>
+        <div id="tasks">${p.tasks.length ? p.tasks.map(plantTaskRow).join("") : '<p class="muted">No care tasks yet.</p>'}</div>
+      </section>`}
+      <div class="plant-body">
+        ${plantDetails(p)}
+        ${limited ? "" : `<div class="plant-activity">
+          ${feature("growth_timeline") && photos.length ? plantGrowth(photos) : ""}
+          ${plantTimeline(p, events)}
+        </div>`}
+      </div>
+    </div>`;
+  const again = () => renderPlant(id);
+  const view = $("#view");
+  bindCareButtons(view, again);
+  $("#plant-actions", view).onclick = () => plantActions(p, dueNow, limited, again);
+  $("#add-photo", view).onclick = () => photoModal(p, again);
+  if ($("#add-task", view)) $("#add-task", view).onclick = () => taskForm(p, null, again);
+  if ($("#restore-plant", view)) $("#restore-plant", view).onclick = () => archivePlantModal(p, again);
+  p.tasks.forEach((task) => {
+    const button = $(`[data-task-actions="${task.id}"]`, view);
+    if (button) button.onclick = () => taskActions(p, task, dueNow, limited, again);
+  });
+  $$("[data-growth]", view).forEach((b) => (b.onclick = () => growthViewer(p, photos, Number(b.dataset.growth))));
+  events.forEach((entry) => {
+    $(`[data-entry-actions="${entry.id}"]`, view).onclick = () =>
+      timelineActions(p, entry, `${fmtDate(entry.date)} · ${timelineLabel(entry)}`, again);
+  });
+}
+
+function plantTaskRow(task) {
+  return `<div class="task" role="group" aria-labelledby="task-name-${task.id}">
+    <div class="task-summary">
+      <div class="task-heading">
+        <b class="task-name" id="task-name-${task.id}">${task.kind === "water" ? dropIcon : ""}${esc(task.label)}</b>
+        ${task.snoozed ? `<span class="badge snoozed">Snoozed to ${fmtDate(task.snoozed_until)}</span>`
+          : `<span class="status ${task.state}">${whenText(task.days)}</span>`}
+      </div>
+      <div class="due-meta">${esc(task.reason)} · next ${fmtDate(task.next_due)}</div>
+    </div>
+    <div class="task-actions row">
+      <button class="plant-control primary" data-act="done" data-id="${task.id}">${doneIcon}Done</button>
+      <button class="plant-control" data-task-actions="${task.id}" aria-haspopup="dialog"
+        aria-label="Task actions for ${esc(task.label)}">${moreIcon}Task actions</button>
+    </div>
+  </div>`;
+}
+
+function plantDetails(plant) {
+  const facts = [
+    ["Where", plant.outdoor ? "Outdoor" : "Indoor"], ["Light", plant.light],
+    ["Pot", [plant.pot_size, plant.pot_material].filter(Boolean).join(", ")],
+    ["Acquired", fmtDate(plant.acquired)], ["Added by", plant.added_by],
+  ].filter(([, value]) => value);
+  return `<section class="card plant-details" aria-labelledby="plant-details-title">
+    <h2 id="plant-details-title">Plant details</h2>
+    ${plant.notes || plant.care_source ? `<div class="plant-detail-block"><h3>Care notes</h3>
+      ${plant.notes ? `<div class="notes">${esc(plant.notes)}</div>` : ""}
+      ${plant.care_source ? `<p class="hint plant-source">Source: <a href="${esc(plant.care_source)}" target="_blank" rel="noopener">${esc(plant.care_source.replace(/^https?:\/\//, "").split("/")[0])}</a></p>` : ""}
+    </div>` : ""}
+    <dl class="facts">${facts.map(([label, value]) => `<div class="fact"><dt>${label}</dt><dd>${esc(value)}</dd></div>`).join("")}</dl>
+    ${feature("plant_info") && plant.info ? `<div class="plant-detail-block"><h3>Info</h3><div class="notes">${esc(plant.info)}</div></div>` : ""}
+  </section>`;
+}
+
+function plantGrowth(photos) {
+  return `<section class="card" id="growth" aria-labelledby="growth-title">
+    <div class="plant-section-heading">
+      <h2 id="growth-title">Growth</h2><span class="muted">${photos.length} photo${photos.length === 1 ? "" : "s"}</span>
+    </div>
+    <div class="growth-strip">${photos.map((e, i) => `
+      <button type="button" class="growth-item" data-growth="${i}" aria-label="Photo from ${fmtDate(e.date)}">
+        <img src="${esc(e.photo)}" alt="" loading="lazy">
+        <span class="growth-date">${fmtDate(e.date)}</span>
+        <span class="growth-age">${growthAge(photos[0].date, e.date, i)}</span>
+      </button>`).join("")}</div>
+  </section>`;
+}
+
+function timelineLabel(entry) {
+  const label = { done: "Done", skip: "Skipped", snooze: "Snoozed", photo: "Photo", note: "Note" }[entry.action];
+  return entry.action === "photo" || entry.action === "note" ? label : `${entry.label} · ${label}`;
+}
+
+function plantTimeline(plant, events) {
+  return `<section class="card" aria-labelledby="plant-timeline-title">
+    <h2 id="plant-timeline-title">Timeline</h2>
+    ${events.length ? `<ul class="timeline">${events.map((entry) => `
+      <li><div class="timeline-body">
+        <div class="tl-date">${fmtDate(entry.date)}</div>
+        <div><b>${esc(timelineLabel(entry))}</b>
+          <span class="muted">${entry.user ? "by " + esc(entry.user) : ""}${entry.via ? " via " + esc(entry.via) : ""}</span>
+          ${entry.note ? `<div class="notes">${esc(entry.note)}</div>` : ""}
+          ${entry.photo ? `<a href="${esc(entry.photo)}" target="_blank" rel="noopener"><img class="tl-photo" src="${esc(entry.photo)}" alt="Photo of ${esc(plant.name)} from ${fmtDate(entry.date)}" loading="lazy"></a>` : ""}
         </div>
       </div>
-    </div>
-    ${archived ? "" : `<section class="card settings-section">
-      <div class="pagehead"><h2 style="margin:0">Care tasks</h2><button class="small" id="add-task">Add task</button></div>
-      <div id="tasks">${p.tasks.length ? p.tasks.map((t) => `
-        <div class="task">
-          <div><b class="task-name">${t.kind === "water" ? dropIcon : ""} ${esc(t.label)}</b> <span class="status ${t.state}">${whenText(t.days)}</span>
-            ${t.snoozed ? `<span class="badge snoozed">Snoozed to ${fmtDate(t.snoozed_until)}</span>` : ""}
-            <div class="due-meta">${esc(t.reason)} · next ${fmtDate(t.next_due)}</div></div>
-          <div class="row">
-            <button class="primary" data-act="done" data-id="${t.id}">Done</button>
-            <button data-act="log" data-id="${t.id}" title="Log with a date or note">Log…</button>
-            ${t.snoozed ? `<button data-act="unsnooze" data-id="${t.id}">Unsnooze</button>`
-              : `<button data-act="snooze" data-id="${t.id}" data-plant="${p.id}" data-plantdue="${t.days <= 0 ? dueNow : 0}" data-name="${esc(p.name)}">Snooze</button>`}
-            <button data-act="skip" data-id="${t.id}">Skip</button>
-            ${t.quick_links ? `<button class="ghost" data-act="copylink" data-link="${esc(t.quick_links.done)}" title="One-tap link for a text message">Copy link</button>` : ""}
-            ${limited ? "" : `<button class="ghost" data-edit-task="${t.id}" aria-label="Edit ${esc(t.label)} task">Edit</button>`}
-          </div>
-        </div>`).join("") : '<p class="muted">No care tasks yet.</p>'}</div>
-    </section>`}
-    ${p.notes || p.care_source ? `<section class="card settings-section"><h2>Care notes</h2>
-      ${p.notes ? `<div class="notes">${esc(p.notes)}</div>` : ""}
-      ${p.care_source ? `<p class="hint">Source: <a href="${esc(p.care_source)}" target="_blank" rel="noopener">${esc(p.care_source.replace(/^https?:\/\//, "").split("/")[0])}</a></p>` : ""}
-    </section>` : ""}
-    ${feature("plant_info") ? `<section class="card settings-section"><h2>Info</h2>
-      ${p.info ? `<div class="notes">${esc(p.info)}</div>` : `<p class="muted">No info yet. Edit this plant to add some.</p>`}
-    </section>` : ""}
-    ${growth ? `<section class="card settings-section" id="growth">
-      <div class="pagehead"><h2 style="margin:0">Growth</h2><span class="muted">${photos.length} photo${photos.length === 1 ? "" : "s"}</span></div>
-      ${photos.length ? `<div class="growth-strip">${photos.map((e, i) => `
-        <button type="button" class="growth-item" data-growth="${i}" aria-label="Photo from ${fmtDate(e.date)}">
-          <img src="${esc(e.photo)}" alt="" loading="lazy">
-          <span class="growth-date">${fmtDate(e.date)}</span>
-          <span class="growth-age">${growthAge(photos[0].date, e.date, i)}</span>
-        </button>`).join("")}</div>
-        ${photos.length === 1 ? '<p class="hint">Add a photo every few weeks and they line up here, oldest first, so you can watch it grow.</p>' : ""}`
-        : '<p class="muted">Photos you add show up here oldest first, so you can watch it grow. Use Add photo or note.</p>'}
-    </section>` : ""}
-    <section class="card settings-section">
-      <h2 style="margin-top:0">Timeline</h2>
-      ${events.length ? `<ul class="timeline">${events.map((e) => `
-        <li><div class="tl-date">${fmtDate(e.date)}</div>
-          <div><b>${esc(e.action === "done" || e.action === "skip" || e.action === "snooze" ? `${e.label} · ${actLabel[e.action]}` : actLabel[e.action])}</b>
-            <span class="muted">${e.user ? "by " + esc(e.user) : ""}${e.via ? " via " + esc(e.via) : ""}</span>
-            ${e.note ? `<div class="notes">${esc(e.note)}</div>` : ""}
-            ${e.photo ? `<a href="${esc(e.photo)}" target="_blank" rel="noopener"><img class="tl-photo" src="${esc(e.photo)}" alt="Photo from ${fmtDate(e.date)}" loading="lazy"></a>` : ""}
-            ${e.photo && e.photo !== p.photo ? `<button class="small ghost" data-main="${e.id}">Use as main photo</button>` : ""}
-          </div>
-          <button class="icon-btn ghost danger" data-del-event="${e.id}" aria-label="Delete entry">✕</button></li>`).join("")}</ul>`
-        : '<p class="muted">Care you log and photos you add show up here.</p>'}
-    </section>
-    ${limited ? "" : '<p><button class="danger" id="delete-plant">Delete plant</button></p>'}`;
-  const again = () => renderPlant(id);
-  bindCareButtons($("#view"), again);
-  $("#edit-plant").onclick = () => plantForm(p);
-  $("#add-photo").onclick = () => photoModal(p, again);
-  if ($("#add-task")) $("#add-task").onclick = () => taskForm(p, null, again);
-  if ($("#archive-plant")) $("#archive-plant").onclick = () => archivePlantModal(p, again);
-  $$("[data-edit-task]").forEach((b) => (b.onclick = () => taskForm(p, p.tasks.find((t) => t.id === Number(b.dataset.editTask)), again)));
-  if ($("#snooze-plant")) $("#snooze-plant").onclick = () => snoozeMenu((days) => snoozePlant(id, days, again));
-  $$("[data-growth]").forEach((b) => (b.onclick = () => growthViewer(p, photos, Number(b.dataset.growth))));
-  if ($("#dup-plant")) $("#dup-plant").onclick = async () => {
-    try {
-      const copy = await api(`/api/plants/${id}/duplicate`, { method: "POST" });
-      toast("Duplicated");
-      location.hash = `#/plant/${copy.id}`;
-    } catch (err) { fail(err); }
-  };
-  $$("[data-main]").forEach((b) => (b.onclick = async () => {
-    try { await api(`/api/plants/${id}/main-photo?event_id=${b.dataset.main}`, { method: "POST" }); again(); } catch (err) { fail(err); }
-  }));
-  $$("[data-del-event]").forEach((b) => (b.onclick = async () => {
-    if (!confirm("Delete this timeline entry?")) return;
-    try { await api(`/api/events/${b.dataset.delEvent}`, { method: "DELETE" }); toast("Entry deleted"); again(); } catch (err) { fail(err); }
-  }));
-  if ($("#delete-plant")) $("#delete-plant").onclick = async () => {
-    if (!confirm(`Delete ${p.name} and its whole history and photos?`)) return;
-    try { await api(`/api/plants/${id}`, { method: "DELETE" }); toast("Plant deleted"); location.hash = "#/plants"; } catch (err) { fail(err); }
-  };
+      <button class="plant-control icon-btn" data-entry-actions="${entry.id}" aria-haspopup="dialog"
+        aria-label="Actions for ${esc(timelineLabel(entry))} on ${fmtDate(entry.date)}">${moreIcon}</button></li>`).join("")}</ul>`
+      : '<p class="muted">Care you log and photos you add show up here.</p>'}
+  </section>`;
 }
 
 function archivePlantModal(plant, afterRestore) {

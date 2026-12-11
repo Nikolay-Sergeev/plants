@@ -100,11 +100,15 @@ def test_move_plant_to_graveyard_and_restore(app_url):
         page.get_by_role("link", name="All plants").click()
         page.get_by_role("link", name=re.compile(name)).click()
 
-        move = page.get_by_role("button", name="Move to graveyard")
+        plant_actions = page.get_by_role("button", name="Plant actions")
         dialog = page.get_by_role("dialog")
+        plant_actions.click()
+        move = dialog.get_by_role("button", name="Move to graveyard")
         move.click()
         dialog.get_by_role("button", name="Cancel").click()
         expect(page.get_by_role("heading", name="Care tasks")).to_be_visible()
+        expect(plant_actions).to_be_focused()
+        plant_actions.click()
         move.click()
         dialog.get_by_role("button", name="Move to graveyard").click()
         expect(page.get_by_role("heading", name="Graveyard")).to_be_visible()
@@ -194,13 +198,17 @@ def test_core_flow_and_layout(app_url, width, height):
         page.get_by_role("button", name="Add plant").last.click()
         expect(page.get_by_role("heading", name=f"Snake {width}")).to_be_visible()
         expect(page.locator(".notes")).to_contain_text("overwater")
-        page.get_by_role("heading", name="Info", exact=True).wait_for()
-        page.get_by_role("button", name="Edit", exact=True).click()
+        expect(page.get_by_role("heading", name="Plant details")).to_be_visible()
+        expect(page.get_by_role("heading", name="Info", exact=True)).to_have_count(0)
+        plant_actions = page.get_by_role("button", name="Plant actions")
+        plant_actions.click()
+        page.get_by_role("button", name="Edit plant", exact=True).click()
         page.locator("#f-info").fill("Bright indirect light; keep out of hot sun.")
         page.get_by_role("button", name="Save", exact=True).click()
         expect(page.get_by_role("heading", name="Info", exact=True).locator(".."))\
             .to_contain_text("Bright indirect light; keep out of hot sun.")
-        page.get_by_role("button", name="Edit", exact=True).click()
+        plant_actions.click()
+        page.get_by_role("button", name="Edit plant", exact=True).click()
         expect(page.locator("#f-info")).to_have_value("Bright indirect light; keep out of hot sun.")
         page.get_by_role("button", name="Cancel", exact=True).click()
         assert page.evaluate("document.documentElement.scrollWidth") <= width
@@ -389,7 +397,7 @@ def test_identify_without_key_explains_itself(app_url, width, height):
         browser.close()
 
 
-@pytest.mark.parametrize("width,height", [(1920, 1080), (390, 844)])
+@pytest.mark.parametrize("width,height", [(1920, 1080), (390, 844), (280, 650)])
 def test_quick_link_growth_and_snooze_ui(app_url, width, height):
     with sync_playwright() as p:
         browser = p.chromium.launch()
@@ -413,23 +421,28 @@ def test_quick_link_growth_and_snooze_ui(app_url, width, height):
         growth = page.locator("#growth")
         expect(growth).to_be_visible()
         expect(growth.locator(".growth-item")).to_have_count(2)
+        assert page.evaluate("document.documentElement.scrollWidth") <= width
         expect(growth.locator(".growth-item").first).to_contain_text("First photo")
         growth.locator(".growth-item").nth(1).click()
         expect(page.locator("#gv-body")).to_contain_text("2 of 2")
         page.keyboard.press("Escape")
         # Snooze the whole plant, then unsnooze one task.
-        page.get_by_role("button", name="Snooze plant").click()
+        page.get_by_role("button", name="Plant actions").click()
+        page.get_by_role("button", name="Snooze all due tasks").click()
         page.get_by_role("button", name="3 days").click()
         expect(page.locator(".badge.snoozed")).to_have_count(2)
-        page.get_by_role("button", name="Unsnooze").first.click()
+        water_actions = page.get_by_role("button", name="Task actions for Water", exact=True)
+        water_actions.click()
+        page.get_by_role("button", name="Unsnooze").click()
         expect(page.locator(".badge.snoozed")).to_have_count(1)
         # A quick link logs care in a browser that isn't signed in.
-        link = page.evaluate(f"""async () => {{
-            const p = await (await fetch('/api/plants/{pid}')).json();
-            return p.tasks.find((t) => t.kind === 'water' && !t.snoozed)?.quick_links.done
-              || p.tasks.find((t) => t.kind === 'water').quick_links.done; }}""")
+        page.context.grant_permissions(["clipboard-read", "clipboard-write"], origin=app_url)
+        water_actions.click()
+        page.get_by_role("button", name="Copy quick link").click()
+        expect(page.get_by_role("status")).to_contain_text("Quick link copied")
+        link = page.evaluate("navigator.clipboard.readText()")
         anon = browser.new_page(viewport={"width": width, "height": height})
-        anon.goto(app_url + link)
+        anon.goto(link)
         expect(anon.locator("main")).to_contain_text("Logged: watered today")
         events = page.evaluate(f"async () => (await (await fetch('/api/plants/{pid}/events')).json()).filter((e) => e.via === 'Quick link').length")
         assert events == 1
