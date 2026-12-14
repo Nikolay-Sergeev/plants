@@ -1,14 +1,21 @@
+# Plants (Nikolay-Sergeev fork)
+
+**This repository is a fork of [dhrandy/plants](https://github.com/dhrandy/plants).** It started from [upstream version 0.3.5](https://github.com/dhrandy/plants/tree/e40a84a0fb9c1e9de491f9f69653034e561ac7fe) and has its own [release history](CHANGELOG.md). The screenshots and setup instructions below cover this fork.
+
+Plants is a self-hosted plant care log for households. Everyone can see what needs attention today, mark tasks **Done**, **Snooze** them, or **Skip** a check. One Docker container runs the app and stores your records in SQLite on your server.
+
+## What this fork adds
+
+| Area | Upstream 0.3.5 | This fork |
+| --- | --- | --- |
+| Care history | Each plant has its own timeline. | The **Plant Journal** also brings care, notes, and photos from all plants together, grouped by day with the newest entries first. |
+| Inactive plants | You can delete a plant. | Move it to the **Graveyard** to pause reminders and keep its photos and history. Restore it to resume care. |
+| Backups | Administrators can export and import backups manually. | Plants also verifies a daily backup and keeps the seven most recent successful copies. Administrators can check the latest backup date and audit photos in **Settings**. |
+| Daily care | **Today** lists upcoming tasks and lets you filter by room. | A desktop sidebar gives way to bottom tabs on phones. Wide screens show tasks and the five-day forecast side by side. |
+
+Plants is in beta. Features, data formats, and the API may change before a stable release.
+
 ![Plants with the Today dashboard on desktop and phone](docs/banner.png)
-
-# Plants
-
-[![Beta](https://img.shields.io/badge/status-beta-orange)](https://github.com/dhrandy/plants)
-
-Plants is in beta. Features, data formats, and the API may change until a stable release.
-
-Plants is a simple household plant care log with reminders. It shows what needs checking today, lets you tap **Done**, **Snooze**, or **Skip**, and keeps a photo timeline for every plant. You decide what each plant needs; the app just keeps track. It is self-hosted, multi-user, and runs as one Docker container with SQLite storage. No subscriptions, no cloud account, and your data stays on your server.
-
-This fork adds a layout that adapts from a desktop sidebar to phone tabs, a photo-first collection, and collapsible Settings. The Today page groups the room filter and **Select tasks** in one toolbar, with care and the five-day forecast side by side on wide screens.
 
 ## Screenshots
 

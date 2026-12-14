@@ -1,4 +1,4 @@
-import { $, esc, glyph, leafIcon } from "./ui.js?v=0.6.1";
+import { $, esc, glyph, leafIcon } from "./ui.js?v=0.6.2";
 
 const waterIcon = glyph('<path d="M12 3c-3.4 4.4-6.5 7.7-6.5 11.5a6.5 6.5 0 0 0 13 0C18.5 10.7 15.4 7.4 12 3Zm-3 12a3 3 0 0 0 3 3"/>');
 const photoIcon = glyph('<rect x="3.5" y="5" width="17" height="14" rx="3"/><circle cx="9" cy="10" r="1.5"/><path d="m4 16 4-3 3 2 4-4 5 5"/>');

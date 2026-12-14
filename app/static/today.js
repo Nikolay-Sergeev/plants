@@ -1,10 +1,10 @@
-import { localToday, moreIcon, roomPicker, selectIcon, thumb, whenText } from "./plant-ui.js?v=0.6.1";
-import { $, $$, chevronIcon, esc, fail, toast } from "./ui.js?v=0.6.1";
-import { closeModal, openModal } from "./modal.js?v=0.6.1";
-import { bindCareButtons, care, snoozeMenu, snoozePlant } from "./care.js?v=0.6.1";
-import { beginView, state, viewRevision, wideLayout } from "./session.js?v=0.6.1";
-import { api } from "./api.js?v=0.6.1";
-import { weatherHtml } from "./weather.js?v=0.6.1";
+import { localToday, moreIcon, roomPicker, selectIcon, thumb, whenText } from "./plant-ui.js?v=0.6.2";
+import { $, $$, chevronIcon, esc, fail, toast } from "./ui.js?v=0.6.2";
+import { closeModal, openModal } from "./modal.js?v=0.6.2";
+import { bindCareButtons, care, snoozeMenu, snoozePlant } from "./care.js?v=0.6.2";
+import { beginView, state, viewRevision, wideLayout } from "./session.js?v=0.6.2";
+import { api } from "./api.js?v=0.6.2";
+import { weatherHtml } from "./weather.js?v=0.6.2";
 
 const filters = { roomFilter: "", selecting: false, selected: new Set(), upcomingOpen: null, weatherOpen: null };
 

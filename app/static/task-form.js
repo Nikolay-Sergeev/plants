@@ -1,7 +1,7 @@
-import { $, $$, esc, fail, toast } from "./ui.js?v=0.6.1";
-import { KINDS, KIND_DAYS, localToday } from "./plant-ui.js?v=0.6.1";
-import { closeModal, openModal } from "./modal.js?v=0.6.1";
-import { api } from "./api.js?v=0.6.1";
+import { $, $$, esc, fail, toast } from "./ui.js?v=0.6.2";
+import { KINDS, KIND_DAYS, localToday } from "./plant-ui.js?v=0.6.2";
+import { closeModal, openModal } from "./modal.js?v=0.6.2";
+import { api } from "./api.js?v=0.6.2";
 
 // In the add-plant form, picking a task type fills its usual interval until you type your own.
 export function bindKindDefaults(root) {

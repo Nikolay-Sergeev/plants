@@ -1,6 +1,6 @@
-import { $, $$, esc } from "./ui.js?v=0.6.1";
-import { api } from "./api.js?v=0.6.1";
-import { bindKindDefaults, taskRow } from "./task-form.js?v=0.6.1";
+import { $, $$, esc } from "./ui.js?v=0.6.2";
+import { api } from "./api.js?v=0.6.2";
+import { bindKindDefaults, taskRow } from "./task-form.js?v=0.6.2";
 
 export function bindIdentification(sheet, form, isNew, bindRm) {
   const idHintText = "A sharp photo of leaves or flowers works best. The photo goes to Pl@ntNet just to identify; it isn't saved.";
