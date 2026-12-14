@@ -1,0 +1,45 @@
+/* Plants */
+.toolbar { display: flex; align-items: center; gap: 8px; margin: 18px 0 15px; }
+.toolbar .search-field { min-width: 0; }
+.toolbar .room-picker { flex: 0 0 auto; }
+.compact-add { background: var(--tint); color: var(--accent); }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.search-field { position: relative; width: min(100%, 28rem); margin: 0; }
+.search-field .glyph {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 12px;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.search-field input { padding-inline-start: 42px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 205px), 1fr)); gap: 14px; }
+.plant-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--text);
+  text-decoration: none;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  overflow: hidden;
+}
+.plant-card:hover { border-color: var(--accent); }
+.plant-card .thumb { width: 100%; height: auto; aspect-ratio: 4 / 3; border-radius: 0; position: relative; }
+.plant-card .thumb img { position: absolute; inset: 0; }
+.plant-card .thumb .glyph { width: 34%; height: 34%; max-width: 66px; max-height: 66px; stroke-width: 1.15; }
+.pc-body { padding: 12px 14px 14px; overflow-wrap: anywhere; }
+.pc-name { font-size: 1.0625rem; font-weight: 720; line-height: 1.25; }
+.pc-meta { font-size: 0.8125rem; margin-top: 4px; }
+.graveyard-list { margin-top: 20px; }
+.graveyard-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: fit-content;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--panel2);
+}
+.graveyard-status .muted { display: block; font-size: 0.875rem; }

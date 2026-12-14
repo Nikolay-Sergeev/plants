@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Changed
+
+- Split the server, browser screens, styles and tests by feature. Browser and token requests now share task creation logic.
+- Added a check that all scripts and styles used by the app shell are available offline.
+
 ## 0.5.1 (2026-12-14)
 
 ### Changed

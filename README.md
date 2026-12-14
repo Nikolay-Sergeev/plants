@@ -305,6 +305,14 @@ PLANTS_DATA_DIR=./data uvicorn app.main:app --reload
 
 The test suite covers the API and browser flows at desktop and phone widths. The push browser test uses full Chromium, which `playwright install chromium` includes. The Docker workflow runs tests before building an image when app changes reach `main`, or when the workflow is run manually.
 
+### Where to make changes
+
+- Register FastAPI routers in `app/main.py`. Keep session and token checks in the routes and share operations between the browser and v1 through `app/services/`.
+- Use `app/database.py` for transactions and migrations. Keep the active-plant check and the care write in one write transaction. Calendar rules live in `app/schedule.py`.
+- Start at `app/static/app.js` for navigation. Each screen owns its filters and selection. Use the view revision in `session.js` to discard late responses after navigation.
+- When changing a cached module, update its version in its importers and the asset list in `sw.js`. Bump the worker cache version and update the entry URL in `index.html`. Run `pytest tests/test_offline_assets.py` to check the import chain.
+- Put feature tests in `tests/api/` or `tests/browser/` and isolated rule tests in `tests/unit/`.
+
 ## Credits
 
 Plants was originally developed by [dhrandy/plants](https://github.com/dhrandy/plants).

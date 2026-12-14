@@ -1,0 +1,102 @@
+/* Forms and settings */
+label { display: block; font-size: 0.875rem; color: var(--muted); margin-bottom: 4px; }
+input, select, textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--control-height);
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--control-line);
+  border-radius: 12px;
+  padding: 9px 11px;
+}
+select, .search-field input {
+  appearance: none;
+  display: block;
+  block-size: var(--control-height);
+  padding-block: 0;
+}
+select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%23748a78' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 16px;
+  padding-inline-end: 32px;
+  text-overflow: ellipsis;
+}
+select:dir(rtl) { background-position: left 10px center; }
+input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
+input[type=checkbox] { width: auto; min-height: 0; accent-color: var(--accent); }
+textarea { min-height: 90px; resize: vertical; }
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.form-grid .full { grid-column: 1 / -1; }
+.task-edit { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; gap: 8px; align-items: end; margin-bottom: 8px; }
+.toggle { display: flex; align-items: center; gap: 9px; min-height: 44px; color: var(--text); font-size: 0.9375rem; margin: 0; cursor: pointer; }
+.toggle input { width: 20px; height: 20px; flex-shrink: 0; }
+.hint { font-size: 0.8125rem; margin: 4px 0 0; }
+.error { color: var(--bad); }
+.error:empty { display: none; }
+.settings-section { margin-top: 16px; }
+#settings-list { margin-top: 22px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); }
+.settings-item { border: 0; border-radius: 0; background: transparent; }
+.settings-item + .settings-item { border-top: 1px solid var(--line); }
+.settings-item .disclosure-body { padding-top: 4px; }
+.settings-item .toggle small { display: block; font-size: 0.8125rem; }
+.settings-item .toggle { padding-block: 4px; }
+.mobile-account { display: none; }
+.list-row { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.list-row:first-child { border-top: 0; }
+.list-row .grow { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
+.token-new { overflow-wrap: anywhere; background: var(--bg); border: 1px dashed var(--accent); border-radius: 10px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8125rem; }
+.results button { display: block; width: 100%; text-align: left; margin-top: 6px; }
+.auth { max-width: 420px; margin: clamp(8px, 12vh, 100px) auto 0; padding: clamp(18px, 4vw, 32px); box-shadow: var(--shadow); }
+.auth-logo { display: flex; align-items: center; gap: 10px; font-size: 1.125rem; font-weight: 720; margin-bottom: 20px; overflow-wrap: anywhere; }
+.auth h1 { font-size: 2rem; }
+.auth button[type=submit] { width: 100%; margin-top: 20px; }
+
+/* Focus stays within the native dialog while it is open. */
+body:has(.modal[open]) { overflow: hidden; }
+.modal {
+  width: min(640px, calc(100% - 32px));
+  max-width: none;
+  max-height: calc(100vh - 36px);
+  max-height: calc(100dvh - 36px);
+  padding: 0;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  box-shadow: var(--shadow);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.modal::backdrop { background: rgb(12 20 14 / 52%); }
+.sheet { padding: clamp(16px, 4vw, 24px); }
+.sheet h2 { font-size: 1.375rem; }
+.sheet h2:focus { outline: none; }
+.sheet-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; flex-wrap: wrap; }
+.menu { display: grid; gap: 8px; }
+.toast {
+  position: fixed;
+  z-index: 40;
+  left: 50%;
+  bottom: calc(16px + var(--tab-space));
+  width: max-content;
+  max-width: calc(100% - 28px);
+  transform: translateX(-50%);
+  padding: 10px 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  overflow-wrap: anywhere;
+}
+.toast button { margin-left: 8px; }
+.modal .toast {
+  position: sticky;
+  inset: auto 0 0;
+  transform: none;
+  width: 100%;
+  max-width: none;
+  border-radius: 0;
+}

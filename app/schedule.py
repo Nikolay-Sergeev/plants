@@ -3,6 +3,7 @@
 from datetime import date, datetime, timedelta
 from typing import Any
 
+
 def today() -> date:
     """Local date for the container's TZ, so 'due today' matches the wall clock."""
     return datetime.now().astimezone().date()
