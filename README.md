@@ -325,6 +325,15 @@ PYTHONPATH=. pytest -q
 
 Use Node 22.13+ for the JavaScript check. Stage the reviewed changes including generated files, commit with the same message and run `python scripts/release.py --check HEAD^` before pushing. CI verifies the release increment and dated notes for each mainline commit and runs the complexity checks before publishing.
 
+### Self-hosted runners
+
+Only trusted pushes to `main` and manual runs on `main` in `Nikolay-Sergeev/plants` run this workflow. Keep pull request code off these runners. Docker access grants control of the host.
+
+- `nikolai-server-plants-lightweight` runs the release checks and tests as `github-plants-lightweight` without Docker access. It uses a Python 3.11 virtual environment and the Linux x64 Chromium binary selected by `PLAYWRIGHT_HOST_PLATFORM_OVERRIDE`. Browser libraries must already be installed on the host.
+- `nikolai-server-plants-docker` builds the tested commit as `github-plants-docker` under `/tmp/double-tt-verification.lock`. It publishes the commit, version and latest tags to GHCR. LAN deployment remains a separate operation.
+
+For initial registration run `bash scripts/register-runners.sh` from the Mac with administrator access to GitHub and interactive sudo on nikolai-server. It verifies the official runner archive, creates dedicated accounts and systemd services in `/srv/runners/plants-*`, and refuses to replace existing installations.
+
 ### Where to make changes
 
 - Register FastAPI routers in `app/main.py`. Keep session and token checks in the routes and share operations between the browser and v1 through `app/services/`.

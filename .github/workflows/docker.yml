@@ -3,26 +3,46 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+
 permissions:
   contents: read
-  packages: write
+
+concurrency:
+  group: plants-release
+  cancel-in-progress: false
+
 jobs:
   test:
-    runs-on: ubuntu-latest
+    if: github.repository == 'Nikolay-Sergeev/plants' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux, x64, home-server, lightweight]
+    timeout-minutes: 25
+    env:
+      # Select the Linux x64 build shipped by Playwright 1.52 on newer Ubuntu hosts.
+      PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu24.04-x64
     outputs:
       version: ${{ steps.release.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Check the lightweight runner
+        run: |
+          test "$(hostname)" = nikolai-server
+          test "$(id -un)" = github-plants-lightweight
+          test ! -w /var/run/docker.sock
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
-      - uses: actions/setup-python@v5
+          package-manager-cache: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          python-version: '3.11'
-          cache: pip
-      - run: pip install -r requirements.txt -r requirements-dev.txt
+          enable-cache: false
+      - name: Install isolated Python dependencies
+        run: |
+          uv venv --python 3.11 .venv
+          uv pip install -r requirements.txt -r requirements-dev.txt
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
       - name: Validate release commits
         env:
           BEFORE: ${{ github.event.before }}
@@ -33,36 +53,29 @@ jobs:
           npx --yes eslint@10.17.0 --no-config-lookup --rule 'complexity: ["error", 15]' app/static/*.js
       - name: Read Plants version
         id: release
-        run: |
-          PLANTS_DATA_DIR="$RUNNER_TEMP/plants-release-version" \
-            python -c 'from app.main import app; print("version=" + app.version)' >> "$GITHUB_OUTPUT"
-      - run: playwright install --with-deps chromium
-      - run: PYTHONPATH=. pytest -q
+        run: python -c 'from app.main import app; print("version=" + app.version)' >> "$GITHUB_OUTPUT"
+      - run: playwright install chromium
+      - run: python -m pytest -q
+
   build-and-push:
+    if: github.repository == 'Nikolay-Sergeev/plants' && github.ref == 'refs/heads/main'
     needs: test
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, home-server, docker]
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
+      - name: Check the Docker runner
+        run: |
+          test "$(hostname)" = nikolai-server
+          test "$(id -un)" = github-plants-docker
+          test -w /var/run/docker.sock
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/metadata-action@v5
-        id: meta
-        with:
-          images: ghcr.io/${{ github.repository }}
-          tags: |
-            type=raw,value=latest
-            type=raw,value=v${{ needs.test.outputs.version }}
-          labels: |
-            org.opencontainers.image.source=https://github.com/${{ github.repository }}
-            org.opencontainers.image.description=A simple self-hosted household plant care log with reminders. Multi-user, one Docker container, SQLite storage - no subscriptions, no cloud account.
-            org.opencontainers.image.version=${{ needs.test.outputs.version }}
-      - uses: docker/build-push-action@v6
-        with:
-          context: .
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
+          persist-credentials: false
+      - name: Build and publish the tested version under the shared lock
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.test.outputs.version }}
+        run: bash scripts/publish-image.sh

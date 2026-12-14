@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.1 (2026-12-14)
+
+### Fixed
+
+- Tests and image publishing now run on separate Plants runners on nikolai-server. Browser tests select the Linux Chromium build supplied by the pinned Playwright version.
+
 ## 0.6.0 (2026-12-14)
 
 ### Added

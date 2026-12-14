@@ -1,4 +1,4 @@
-import { $, $$ } from "./ui.js?v=0.6.0";
+import { $, $$ } from "./ui.js?v=0.6.1";
 
 export function openModal(html, onOpen) {
   const modal = $("#modal");
