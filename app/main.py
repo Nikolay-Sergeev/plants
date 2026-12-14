@@ -91,7 +91,7 @@ _api_lock = threading.Lock()
 _weather_cache: dict[str, Any] = {}
 _weather_lock = threading.Lock()
 
-app = FastAPI(title="Plants", version="0.5.0", docs_url=None, openapi_url=None)
+app = FastAPI(title="Plants", version="0.5.1", docs_url=None, openapi_url=None)
 
 
 # ---------------------------------------------------------------- helpers
@@ -792,8 +792,11 @@ class TaskIn(BaseModel):
         return check_date(v)
 
 
+PLANT_NAME_LIMIT = 80
+
+
 class PlantIn(BaseModel):
-    name: str = Field(min_length=1, max_length=80)
+    name: str = Field(min_length=1, max_length=PLANT_NAME_LIMIT)
     species: str = Field(default="", max_length=120)
     room_id: int | None = None
     room: str | None = Field(default=None, max_length=60)
@@ -806,6 +809,13 @@ class PlantIn(BaseModel):
     care_source: str = Field(default="", max_length=300)
     outdoor: bool = False
     tasks: list[TaskIn] | None = None
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v):
+        if not v.strip():
+            raise ValueError("Name is required")
+        return v.strip()
 
     @field_validator("acquired")
     @classmethod
@@ -822,7 +832,7 @@ class PlantIn(BaseModel):
 
 
 class PlantPatch(BaseModel):
-    name: str | None = Field(default=None, min_length=1, max_length=80)
+    name: str | None = Field(default=None, min_length=1, max_length=PLANT_NAME_LIMIT)
     species: str | None = Field(default=None, max_length=120)
     room_id: int | None = None
     room: str | None = Field(default=None, max_length=60)
@@ -834,6 +844,13 @@ class PlantPatch(BaseModel):
     info: str | None = Field(default=None, max_length=4000)
     care_source: str | None = Field(default=None, max_length=300)
     outdoor: bool | None = None
+
+    @field_validator("name", "species", "pot_size", "pot_material", "light", "notes", "info", "care_source")
+    @classmethod
+    def _not_null(cls, v):
+        if v is None:
+            raise ValueError("Expected text, not null")
+        return v
 
     @field_validator("acquired")
     @classmethod
@@ -949,12 +966,17 @@ def delete_room(room_id: int, request: Request):
 # ---------------------------------------------------------------- plants
 
 
+def task_created_at() -> str:
+    # Scheduling uses the local date prefix. Reminders also need the time to distinguish reused IDs.
+    return datetime.now().astimezone().isoformat(timespec="microseconds")
+
+
 def insert_tasks(c, plant_id: int, tasks: list[TaskIn]) -> None:
     for t in tasks:
         c.execute(
             """INSERT INTO tasks(plant_id,kind,label,interval_days,winter_interval_days,created_at)
             VALUES(?,?,?,?,?,?)""",
-            (plant_id, t.kind, t.label.strip(), t.interval_days, t.winter_interval_days, today().isoformat()),
+            (plant_id, t.kind, t.label.strip(), t.interval_days, t.winter_interval_days, task_created_at()),
         )
 
 
@@ -1041,8 +1063,7 @@ def add_plant(body: PlantIn, request: Request):
 def update_plant(plant_id: int, body: PlantIn, request: Request):
     current_user(request)
     with db() as c:
-        data = body.model_copy()
-        patch_plant(c, plant_id, PlantPatch(**data.model_dump(exclude={"tasks"})))
+        patch_plant(c, plant_id, body)
         return plant_dict(c, get_plant_row(c, plant_id))
 
 
@@ -1080,11 +1101,13 @@ def duplicate_plant(plant_id: int, request: Request):
     with db(write=True) as c:
         row = get_plant_row(c, plant_id, require_active=True)
         stamp = now_iso()
+        suffix = " (copy)"
+        name = row["name"][:PLANT_NAME_LIMIT - len(suffix)].rstrip() + suffix
         pid = c.execute(
             """INSERT INTO plants(name,species,room_id,acquired,pot_size,pot_material,light,notes,info,
             care_source,outdoor,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (
-                f"{row['name']} (copy)", row["species"], row["room_id"], row["acquired"], row["pot_size"],
+                name, row["species"], row["room_id"], row["acquired"], row["pot_size"],
                 row["pot_material"], row["light"], row["notes"], row["info"], row["care_source"], row["outdoor"],
                 user["id"], stamp, stamp,
             ),
@@ -1093,7 +1116,7 @@ def duplicate_plant(plant_id: int, request: Request):
             c.execute(
                 """INSERT INTO tasks(plant_id,kind,label,interval_days,winter_interval_days,created_at)
                 VALUES(?,?,?,?,?,?)""",
-                (pid, t["kind"], t["label"], t["interval_days"], t["winter_interval_days"], today().isoformat()),
+                (pid, t["kind"], t["label"], t["interval_days"], t["winter_interval_days"], task_created_at()),
             )
         return plant_dict(c, get_plant_row(c, pid))
 
@@ -1203,7 +1226,7 @@ def batch_care(body: BatchIn, request: Request):
     return {"ok": True, "count": len(tasks)}
 
 
-def due_items(c, horizon: int = 7) -> list[dict[str, Any]]:
+def due_items(c, horizon: int = 7, *, for_notifications: bool = False) -> list[dict[str, Any]]:
     season = season_config(c)
     items = []
     for p in c.execute("SELECT * FROM plants WHERE archived_on IS NULL ORDER BY name COLLATE NOCASE").fetchall():
@@ -1214,6 +1237,7 @@ def due_items(c, horizon: int = 7) -> list[dict[str, Any]]:
                 items.append(
                     {
                         **td,
+                        **({"task_created_at": t["created_at"]} if for_notifications else {}),
                         "task_id": td["id"],
                         "plant_name": p["name"],
                         "species": p["species"],
@@ -2223,9 +2247,12 @@ def notification_items(c, now: datetime, state_key: str = "notify_state") -> lis
         repeat = 2
     on = now.date()
     out = []
-    for item in due_items(c, 0):
+    for item in due_items(c, 0, for_notifications=True):
         prev = state.get(str(item["task_id"]))
-        if not prev or prev.get("due") != item["next_due"]:
+        created = item["task_created_at"]
+        # Older tasks and their saved notification state used only a calendar date.
+        same_task = prev and prev.get("created", created[:10]) == created
+        if not same_task or prev.get("due") != item["next_due"]:
             out.append(item)
         elif item["state"] == "overdue" and repeat > 0:
             sent = iso_date(prev.get("sent"))
@@ -2252,7 +2279,9 @@ def describe(item: dict[str, Any], base: str) -> str:
 def mark_announced(c, key: str, items: list[dict[str, Any]], now: datetime) -> None:
     state = json.loads(get_setting(c, key, "{}") or "{}")
     for item in items:
-        state[str(item["task_id"])] = {"due": item["next_due"], "sent": now.date().isoformat()}
+        state[str(item["task_id"])] = {
+            "created": item["task_created_at"], "due": item["next_due"], "sent": now.date().isoformat(),
+        }
     live = {str(r[0]) for r in c.execute("SELECT id FROM tasks")}
     state = {k: v for k, v in state.items() if k in live}
     set_setting(c, key, json.dumps(state))

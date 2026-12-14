@@ -731,3 +731,28 @@ def test_online_connection_error_opens_fresh_sign_in(app_url):
         expect(page).to_have_url(f"{app_url}/{destination}")
         expect(page.get_by_role("heading", name="Plants", exact=True)).to_be_visible()
         browser.close()
+
+
+def test_rejected_photo_retry_uses_saved_plant(app_url):
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_page()
+        sign_in(page, app_url)
+        page.get_by_role("link", name="Plants", exact=True).click()
+        page.get_by_role("button", name="Add plant").click()
+        page.locator("#lib option").nth(1).wait_for(state="attached")
+        page.fill("#f-name", "Retry fern")
+        page.set_input_files("#f-photo", {"name": "bad.png", "mimeType": "image/png", "buffer": b"invalid"})
+        page.click("#plant-form button.primary")
+        expect(page.locator("#toast")).to_contain_text("Plant added. Photo upload failed")
+        expect(page.get_by_role("heading", name="Retry fern")).to_be_visible()
+        page.click("#add-photo")
+        page.set_input_files("#ph-file", {
+            "name": "fern.png", "mimeType": "image/png", "buffer": page.screenshot(),
+        })
+        page.click("#photo-form button.primary")
+        expect(page.locator(".tl-photo")).to_have_count(1)
+        plants = page.request.get(f"{app_url}/api/plants").json()
+        matches = [plant for plant in plants if plant["name"] == "Retry fern"]
+        assert len(matches) == 1 and matches[0]["photo"]
+        browser.close()

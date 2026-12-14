@@ -2,9 +2,18 @@
 
 ## Unreleased
 
+## 0.5.1 (2026-12-14)
+
 ### Changed
 
 - Plant pages use a compact header and matching controls on desktop and phones. Done, Add task, and Add photo or note stay visible. Plant, task, and timeline actions each open from their own controls.
+
+### Fixed
+
+- Editing a plant preserves hidden Info. If the first photo upload fails, the saved plant opens so you can retry the photo without creating a duplicate.
+- New tasks receive reminders even when they reuse a deleted task’s ID.
+- Plant names cannot be blank. Copied names fit the 80-character limit and remain editable.
+- The API returns a validation error for null values in required text fields.
 
 ## 0.5.0 (2026-12-10)
 

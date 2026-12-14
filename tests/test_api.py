@@ -929,3 +929,86 @@ def test_docs_and_schema_require_auth(tmp_path):
                 response = visitor.get(route)
                 assert response.status_code == 401
                 assert response.json() == {"detail": "Session expired"}
+
+
+def test_rename_preserves_hidden_info(tmp_path):
+    fresh(tmp_path)
+    with TestClient(main.app) as c:
+        setup_admin(c)
+        plant = c.post("/api/plants", json={"name": "Fern", "info": "Gift"}).json()
+        url = f"/api/plants/{plant['id']}"
+        assert c.put("/api/settings", json={"feature_plant_info": False}).is_success
+        assert c.put(url, json={"name": "Kitchen fern"}).is_success
+        assert c.get(url).json()["info"] == "Gift"
+        assert c.put(url, json={"name": "Kitchen fern", "info": ""}).json()["info"] == ""
+
+
+def test_patch_rejects_null_text_but_allows_clearing_optional_fields(tmp_path):
+    fresh(tmp_path)
+    with TestClient(main.app) as c:
+        setup_admin(c)
+        token = c.post("/api/tokens", json={"name": "Editor"}).json()["token"]
+        headers = {"Authorization": f"Bearer {token}"}
+        plant = c.post("/api/plants", json={
+            "name": "Fern", "notes": "Keep", "room": "Hall", "acquired": "2025-01-01",
+        }).json()
+        url = f"/api/v1/plants/{plant['id']}"
+        for field in ("name", "species", "notes", "info", "care_source", "pot_size", "pot_material", "light"):
+            assert c.patch(url, headers=headers, json={field: None}).status_code == 422
+        result = c.patch(url, headers=headers, json={"room_id": None, "acquired": None}).json()
+        assert result["room_id"] is None and result["acquired"] is None
+        assert result["notes"] == "Keep"
+
+
+def test_plant_name_required_and_long_copy_editable(tmp_path):
+    fresh(tmp_path)
+    with TestClient(main.app) as c:
+        setup_admin(c)
+        assert c.post("/api/plants", json={"name": " \t "}).status_code == 422
+        plant = c.post("/api/plants", json={"name": "a" * 80}).json()
+        copy = c.post(f"/api/plants/{plant['id']}/duplicate").json()
+        assert copy["name"] == "a" * 73 + " (copy)"
+        body = {"name": copy["name"], "notes": "Edited"}
+        assert c.put(f"/api/plants/{copy['id']}", json=body).json()["notes"] == "Edited"
+
+
+def test_reused_task_id_gets_new_reminders(tmp_path):
+    from datetime import datetime
+    fresh(tmp_path)
+    now = datetime.now()
+    channels = ("notify_state", "push_state")
+    with TestClient(main.app) as c:
+        setup_admin(c)
+        old = c.post("/api/plants", json={"name": "Old"}).json()
+        with main.db() as db:
+            for channel in channels:
+                main.mark_announced(db, channel, main.notification_items(db, now, channel), now)
+        assert c.delete(f"/api/plants/{old['id']}").is_success
+        new = c.post("/api/plants", json={"name": "New"}).json()
+        assert new["tasks"][0]["id"] == old["tasks"][0]["id"]
+        with main.db() as db:
+            for channel in channels:
+                items = main.notification_items(db, now, channel)
+                assert [item["plant_name"] for item in items] == ["New"]
+                main.mark_announced(db, channel, items, now)
+                assert not main.notification_items(db, now, channel)
+
+
+def test_upgrade_keeps_legacy_reminders_until_task_replaced(tmp_path):
+    import json
+    from datetime import datetime
+    fresh(tmp_path)
+    now = datetime.now()
+    with TestClient(main.app) as c:
+        setup_admin(c)
+        with main.db() as db:
+            item, = main.due_items(db, 0)
+            task_id = item["task_id"]
+            legacy = {"due": item["next_due"], "sent": now.date().isoformat()}
+            main.set_setting(db, "notify_state", json.dumps({str(task_id): legacy}))
+            assert not main.notification_items(db, now)
+        assert c.delete(f"/api/tasks/{task_id}").is_success
+        assert c.post(f"/api/plants/{item['plant_id']}/tasks", json={"interval_days": 7}).is_success
+        with main.db() as db:
+            replacement, = main.notification_items(db, now)
+            assert replacement["task_id"] == task_id

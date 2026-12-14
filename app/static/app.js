@@ -1060,19 +1060,30 @@ async function plantForm(p) {
           last_done: $("[data-f=last_done]", r).value || null,
         }));
       }
+      const submit = $("button[type=submit]", form);
+      if (submit.disabled) return;
+      submit.disabled = true;
+      const file = isNew && $("#f-photo", form).files[0];
       try {
         const saved = await api(isNew ? "/api/plants" : `/api/plants/${p.id}`, { method: isNew ? "POST" : "PUT", body });
-        const file = isNew && $("#f-photo").files[0];
+        let message = isNew ? "Plant added" : "Saved";
         if (file) {
           const fd = new FormData();
           fd.append("photo", file);
           fd.append("main", "true");
-          await api(`/api/plants/${saved.id}/events`, { method: "POST", form: fd });
+          try {
+            await api(`/api/plants/${saved.id}/events`, { method: "POST", form: fd });
+          } catch (err) {
+            message = `Plant added. Photo upload failed. ${err.message} Retry with Add photo or note.`;
+          }
         }
         closeModal();
-        toast(isNew ? "Plant added" : "Saved");
+        toast(message);
         if (isNew) location.hash = `#/plant/${saved.id}`; else route();
-      } catch (err) { $("#form-error").textContent = err.message; }
+      } catch (err) {
+        submit.disabled = false;
+        $("#form-error", form).textContent = err.message;
+      }
     };
   });
 }
