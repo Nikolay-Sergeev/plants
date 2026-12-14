@@ -4,6 +4,7 @@ import pytest
 
 os.environ["PLANTS_DATA_DIR"] = "/tmp/plants-pytest-data"
 os.environ["PLANTS_NOTIFY_WORKER"] = "false"
+os.environ["PLANTS_BACKUP_WORKER"] = "false"
 os.environ["PLANTS_WEATHER_OFFLINE"] = "true"
 
 from app import auth, config, database  # noqa: E402

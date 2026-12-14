@@ -9,7 +9,7 @@ PORT = 8775
 
 
 def start_server(data_dir, port, extra=None):
-    env = {**os.environ, "PLANTS_DATA_DIR": str(data_dir), "PLANTS_NOTIFY_WORKER": "false",
+    env = {**os.environ, "PLANTS_DATA_DIR": str(data_dir), "PLANTS_NOTIFY_WORKER": "false", "PLANTS_BACKUP_WORKER": "false",
            "PLANTS_WEATHER_OFFLINE": "true", **(extra or {})}
     proc = subprocess.Popen(["uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(port)], env=env)
     url = f"http://127.0.0.1:{port}"

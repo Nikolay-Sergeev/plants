@@ -188,3 +188,46 @@ def test_push_payload_is_encrypted_and_vapid_signed(tmp_path, monkeypatch):
     jwt = headers["authorization"].split("t=")[1].split(",")[0]
     claims = _json.loads(base64.urlsafe_b64decode(jwt.split(".")[1] + "=="))
     assert claims["aud"] == "https://fcm.googleapis.com" and claims["sub"] == "mailto:admin@example.com"
+
+
+def test_push_retries_only_unsent_device_and_task(monkeypatch):
+    from datetime import datetime
+
+    enable_push(monkeypatch)
+    attempts = []
+
+    def send(sub, payload, subject):
+        device = sub["endpoint"].split("/")[-1]
+        attempts.append(device)
+        if device == "phone" and attempts.count(device) == 1:
+            raise RuntimeError("Simulated outage")
+
+    monkeypatch.setattr(push, "webpush_send", send)
+    with TestClient(main.app) as c:
+        setup_admin(c)
+        c.post("/api/plants", json={"name": "Fern"})
+        c.put("/api/notifications", json={"notify_mode": "each", "notify_hour": 0, "quiet_start": 0, "quiet_end": 0})
+        for device in ["phone", "tablet"]:
+            assert c.post("/api/push/subscribe", json={"endpoint": FCM + device, "keys": fake_browser_keys()[2]}).is_success
+    now = datetime.now().replace(hour=12)
+    assert notifications.run_notification_check(now) == 2
+    assert len(attempts) == 4
+    assert notifications.run_notification_check(now + timedelta(minutes=10)) == 1
+    assert attempts[4:] == ["phone"]
+    assert notifications.run_notification_check(now + timedelta(minutes=20)) == 0
+
+
+def test_failed_digest_is_not_counted(monkeypatch):
+    enable_push(monkeypatch)
+
+    def offline(*args):
+        raise RuntimeError("Simulated outage")
+
+    monkeypatch.setattr(push, "webpush_send", offline)
+    with TestClient(main.app) as c:
+        setup_admin(c)
+        assert c.post("/api/push/subscribe", json={"endpoint": FCM + "x", "keys": fake_browser_keys()[2]}).is_success
+    assert notifications.run_notification_check(force=True) == 0
+    monkeypatch.setattr(push, "webpush_send", lambda *args: None)
+    assert notifications.run_notification_check(force=True) == 1
+    assert notifications.run_notification_check(force=True) == 0

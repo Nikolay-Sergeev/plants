@@ -1,10 +1,10 @@
-import { api } from "./api.js?v=1";
-import { closeModal, openModal } from "./modal.js?v=1";
-import { feature, state } from "./session.js?v=1";
-import { $, $$, esc, toast } from "./ui.js?v=1";
-import { bindKindDefaults, taskRow } from "./task-form.js?v=1";
-import { KINDS, KIND_DAYS } from "./plant-ui.js?v=1";
-import { bindIdentification } from "./identification.js?v=1";
+import { api } from "./api.js?v=0.6.0";
+import { closeModal, openModal } from "./modal.js?v=0.6.0";
+import { feature, state } from "./session.js?v=0.6.0";
+import { $, $$, esc, toast } from "./ui.js?v=0.6.0";
+import { bindKindDefaults, taskRow } from "./task-form.js?v=0.6.0";
+import { KINDS, KIND_DAYS } from "./plant-ui.js?v=0.6.0";
+import { bindIdentification } from "./identification.js?v=0.6.0";
 
 let libraryCache = null;
 async function getLibrary() {
@@ -13,8 +13,11 @@ async function getLibrary() {
 }
 
 export async function plantForm(p, after) {
-  const rooms = await api("/api/rooms");
-  const identify = await api("/api/identify").catch(() => ({ configured: false }));
+  const [rooms, identify] = await Promise.all([
+    api("/api/rooms").catch(() => []),
+    api("/api/identify").catch(() => ({ configured: false })),
+  ]);
+  if (!state.me) return;
   const isNew = !p;
   openModal(`<h2>${isNew ? "Add plant" : "Edit plant"}</h2>
     <form id="plant-form">
@@ -30,7 +33,24 @@ export async function plantForm(p, after) {
       ${isNew ? `<div class="stack" style="margin-bottom:12px"><div><label for="lib">Start from the starter library (optional)</label>
         <select id="lib"><option value="">Blank plant</option></select>
         <p class="hint">Fills in suggested care you can change. Intervals are when to check the soil, not a strict watering schedule.</p></div></div>` : ""}
-      <div class="form-grid">
+      ${plantFields(p, rooms)}
+      ${isNew ? `<h2>Care tasks</h2><div id="task-rows">${taskRow({ kind: "water", interval_days: 7 })}</div>
+        <div class="chips add-kinds" role="group" aria-label="Add a care task">${KINDS.filter(([k]) => k !== "water").map(([k, l]) => `<button type="button" class="chip" data-addkind="${k}">+ ${l}</button>`).join("")}</div>` : ""}
+      ${isNew ? `<div class="stack" style="margin-top:12px"><div><label for="f-photo">Photo (optional)</label><input id="f-photo" type="file" accept="image/*"></div></div>` : ""}
+      <p class="error" id="form-error"></p>
+      <div class="sheet-actions"><button type="button" data-close>Cancel</button><button class="primary" type="submit">${isNew ? "Add plant" : "Save"}</button></div>
+    </form>`, (sheet) => {
+    const form = $("#plant-form", sheet);
+    const bindRm = () => $$("[data-rm]", sheet).forEach((b) => (b.onclick = () => b.closest(".task-edit").remove()));
+
+    if (identify.configured) bindIdentification(sheet, form, isNew, bindRm);
+    bindSave(sheet, form, p, after);
+    if (isNew) bindStarterTasks(sheet, form, bindRm);
+  });
+}
+
+function plantFields(p, rooms) {
+  return `<div class="form-grid">
         <div><label for="f-name">Name</label><input id="f-name" name="name" required maxlength="80" value="${esc(p?.name)}" placeholder="Kitchen pothos"></div>
         <div><label for="f-species">Species or type</label><input id="f-species" name="species" maxlength="120" value="${esc(p?.species)}" placeholder="From the plant tag"></div>
         <div><label for="f-room">Room</label><input id="f-room" name="room" list="room-list" maxlength="60" value="${esc(p?.room)}" placeholder="Living room">
@@ -43,20 +63,7 @@ export async function plantForm(p, after) {
         ${feature("plant_info") ? `<div class="full"><label for="f-info">Info</label><textarea id="f-info" name="info" maxlength="4000" placeholder="What this plant is, where it came from, and anything worth remembering">${esc(p?.info)}</textarea></div>` : ""}
         <div class="full"><label for="f-notes">Care notes</label><textarea id="f-notes" name="notes" maxlength="4000">${esc(p?.notes)}</textarea></div>
         <div class="full"><label for="f-src">Care source link (optional)</label><input id="f-src" name="care_source" type="url" maxlength="300" value="${esc(p?.care_source)}" placeholder="https://"></div>
-      </div>
-      ${isNew ? `<h2>Care tasks</h2><div id="task-rows">${taskRow({ kind: "water", interval_days: 7 })}</div>
-        <div class="chips add-kinds" role="group" aria-label="Add a care task">${KINDS.filter(([k]) => k !== "water").map(([k, l]) => `<button type="button" class="chip" data-addkind="${k}">+ ${l}</button>`).join("")}</div>` : ""}
-      ${isNew ? `<div class="stack" style="margin-top:12px"><div><label for="f-photo">Photo (optional)</label><input id="f-photo" type="file" accept="image/*"></div></div>` : ""}
-      <p class="error" id="form-error"></p>
-      <div class="sheet-actions"><button type="button" data-close>Cancel</button><button class="primary" type="submit">${isNew ? "Add plant" : "Save"}</button></div>
-    </form>`, async (sheet) => {
-    const form = $("#plant-form", sheet);
-    const bindRm = () => $$("[data-rm]", sheet).forEach((b) => (b.onclick = () => b.closest(".task-edit").remove()));
-
-    if (identify.configured) bindIdentification(sheet, form, isNew, bindRm);
-    if (isNew) await bindStarterTasks(sheet, form, bindRm);
-    bindSave(sheet, form, p, after);
-  });
+      </div>`;
 }
 
 async function bindStarterTasks(sheet, form, bindRm) {
@@ -68,10 +75,19 @@ async function bindStarterTasks(sheet, form, bindRm) {
     bindKindDefaults(sheet);
   }));
   bindKindDefaults(sheet);
-  const lib = await getLibrary();
-  $("#lib").insertAdjacentHTML("beforeend", lib.plants.map((x) => `<option value="${esc(x.key)}">${esc(x.name)} (${esc(x.species)})</option>`).join(""));
-  $("#lib").onchange = () => {
-    const x = lib.plants.find((l) => l.key === $("#lib").value);
+  const select = $("#lib", form);
+  let lib;
+  try {
+    lib = await getLibrary();
+  } catch {
+    select.disabled = true;
+    select.nextElementSibling.textContent = "Starter library unavailable. You can still add a plant manually.";
+    return;
+  }
+  if (!form.isConnected) return;
+  select.insertAdjacentHTML("beforeend", lib.plants.map((x) => `<option value="${esc(x.key)}">${esc(x.name)} (${esc(x.species)})</option>`).join(""));
+  select.onchange = () => {
+    const x = lib.plants.find((l) => l.key === select.value);
     if (!x) return;
     if (!form.name.value) form.name.value = x.name;
     form.species.value = x.species;

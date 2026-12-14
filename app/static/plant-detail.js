@@ -1,12 +1,12 @@
-import { closeModal, openModal } from "./modal.js?v=1";
-import { $, $$, esc, fail, fmtDate, toast } from "./ui.js?v=1";
-import { plantForm } from "./plant-form.js?v=1";
-import { bindCareButtons, care, copyQuickLink, logCareModal, snoozeMenu, snoozePlant, unsnooze } from "./care.js?v=1";
-import { api } from "./api.js?v=1";
-import { taskForm } from "./task-form.js?v=1";
-import { beginView, feature, state, viewRevision } from "./session.js?v=1";
-import { addIcon, doneIcon, dropIcon, graveIcon, moreIcon, whenText } from "./plant-ui.js?v=1";
-import { growthAge, growthViewer, photoModal } from "./photos.js?v=1";
+import { closeModal, openModal } from "./modal.js?v=0.6.0";
+import { $, $$, esc, fail, fmtDate, toast } from "./ui.js?v=0.6.0";
+import { plantForm } from "./plant-form.js?v=0.6.0";
+import { bindCareButtons, care, copyQuickLink, logCareModal, snoozeMenu, snoozePlant, unsnooze } from "./care.js?v=0.6.0";
+import { api } from "./api.js?v=0.6.0";
+import { taskForm } from "./task-form.js?v=0.6.0";
+import { beginView, feature, state, viewRevision } from "./session.js?v=0.6.0";
+import { addIcon, doneIcon, dropIcon, graveIcon, moreIcon, whenText } from "./plant-ui.js?v=0.6.0";
+import { growthAge, growthViewer, photoModal } from "./photos.js?v=0.6.0";
 
 function plantActionDialog(title, context, actions) {
   const choices = actions.filter(Boolean);
@@ -90,11 +90,37 @@ export async function renderPlant(id) {
   if (revision !== viewRevision) return;
   const dueNow = p.tasks.filter((t) => t.days <= 0).length;
   const photos = events.filter((e) => e.photo).sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
+  $("#view").innerHTML = plantPage(p, events, photos, limited);
+  const again = () => renderPlant(id);
+  const view = $("#view");
+  bindCareButtons(view, again);
+  $("#plant-actions", view).onclick = () => plantActions(p, dueNow, limited, again);
+  $("#add-photo", view).onclick = () => photoModal(p, again);
+  if ($("#add-task", view)) $("#add-task", view).onclick = () => taskForm(p, null, again);
+  if ($("#restore-plant", view)) $("#restore-plant", view).onclick = () => archivePlantModal(p, again);
+  p.tasks.forEach((task) => {
+    const button = $(`[data-task-actions="${task.id}"]`, view);
+    if (button) button.onclick = () => taskActions(p, task, dueNow, limited, again);
+  });
+  $$("[data-growth]", view).forEach((b) => (b.onclick = () => growthViewer(p, photos, Number(b.dataset.growth))));
+  events.forEach((entry) => {
+    $(`[data-entry-actions="${entry.id}"]`, view).onclick = () =>
+      timelineActions(p, entry, `${fmtDate(entry.date)} · ${timelineLabel(entry)}`, again);
+  });
+}
+
+function plantBackLink(archived) {
+  return archived
+    ? '<a class="back-link" href="#/plants/graveyard">‹ Graveyard</a>'
+    : '<a class="back-link" href="#/plants">‹ All plants</a>';
+}
+
+function plantPage(p, events, photos, limited) {
   const photo = !limited && p.photo;
   const archived = Boolean(p.archived_on);
-  $("#view").innerHTML = `
+  return `
     <div class="plant-detail">
-      <a class="back-link" href="${archived ? "#/plants/graveyard" : "#/plants"}">‹ ${archived ? "Graveyard" : "All plants"}</a>
+      ${plantBackLink(archived)}
       <header class="plant-summary ${photo ? "has-photo" : ""}">
         ${photo ? `<img class="plant-cover" src="${esc(photo)}" alt="">` : ""}
         <div class="plant-identity">
@@ -125,22 +151,6 @@ export async function renderPlant(id) {
         </div>`}
       </div>
     </div>`;
-  const again = () => renderPlant(id);
-  const view = $("#view");
-  bindCareButtons(view, again);
-  $("#plant-actions", view).onclick = () => plantActions(p, dueNow, limited, again);
-  $("#add-photo", view).onclick = () => photoModal(p, again);
-  if ($("#add-task", view)) $("#add-task", view).onclick = () => taskForm(p, null, again);
-  if ($("#restore-plant", view)) $("#restore-plant", view).onclick = () => archivePlantModal(p, again);
-  p.tasks.forEach((task) => {
-    const button = $(`[data-task-actions="${task.id}"]`, view);
-    if (button) button.onclick = () => taskActions(p, task, dueNow, limited, again);
-  });
-  $$("[data-growth]", view).forEach((b) => (b.onclick = () => growthViewer(p, photos, Number(b.dataset.growth))));
-  events.forEach((entry) => {
-    $(`[data-entry-actions="${entry.id}"]`, view).onclick = () =>
-      timelineActions(p, entry, `${fmtDate(entry.date)} · ${timelineLabel(entry)}`, again);
-  });
 }
 
 function plantTaskRow(task) {

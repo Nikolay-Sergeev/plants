@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+import hashlib
 import json
-import time
 from datetime import datetime
+from threading import Event
 from typing import Any
 
 from app.database import db, get_setting, set_setting
@@ -48,13 +49,21 @@ def in_quiet_hours(hour: int, start: int, end: int) -> bool:
 def notification_items(c, now: datetime, state_key: str = "notify_state") -> list[dict[str, Any]]:
     """Due/overdue tasks that should be announced now, honoring the repeat setting."""
     state = json.loads(get_setting(c, state_key, "{}") or "{}")
+    return pending_items(due_items(c, 0, for_notifications=True), state, now, repeat_days(c))
+
+
+def repeat_days(c):
     try:
         repeat = int(get_setting(c, "overdue_repeat_days", NOTIFY_DEFAULTS["overdue_repeat_days"]))
     except ValueError:
         repeat = 2
+    return repeat
+
+
+def pending_items(items, state, now, repeat):
     on = now.date()
     out = []
-    for item in due_items(c, 0, for_notifications=True):
+    for item in items:
         prev = state.get(str(item["task_id"]))
         created = item["task_created_at"]
         # Older tasks and their saved notification state used only a calendar date.
@@ -83,12 +92,16 @@ def describe(item: dict[str, Any], base: str) -> str:
     return line
 
 
-def mark_announced(c, key: str, items: list[dict[str, Any]], now: datetime) -> None:
-    state = json.loads(get_setting(c, key, "{}") or "{}")
+def record_delivery(state, items, now):
     for item in items:
         state[str(item["task_id"])] = {
             "created": item["task_created_at"], "due": item["next_due"], "sent": now.date().isoformat(),
         }
+
+
+def mark_announced(c, key: str, items: list[dict[str, Any]], now: datetime) -> None:
+    state = json.loads(get_setting(c, key, "{}") or "{}")
+    record_delivery(state, items, now)
     live = {str(r[0]) for r in c.execute("SELECT id FROM tasks")}
     state = {k: v for k, v in state.items() if k in live}
     set_setting(c, key, json.dumps(state))
@@ -111,6 +124,35 @@ def send_apprise_alerts(cfg: dict[str, str], items, app_name: str, base: str) ->
             raise RuntimeError(detail)
 
 
+def deliver_push(c, mode, app_name, now):
+    rows = c.execute(
+        "SELECT s.* FROM push_subscriptions s JOIN users u ON u.id=s.user_id WHERE u.active=1"
+    ).fetchall()
+    if not rows:
+        return 0
+    saved = json.loads(get_setting(c, "push_state", "{}") or "{}")
+    previous = saved.get("devices", {})
+    # Before per-device receipts, one record applied to every subscribed device.
+    legacy = {} if "devices" in saved else saved
+    receipts = {}
+    delivered = set()
+    due = due_items(c, 0, for_notifications=True)
+    live = {str(r[0]) for r in c.execute("SELECT id FROM tasks")}
+    repeat = repeat_days(c)
+    for row in rows:
+        device = hashlib.sha256(row["endpoint"].encode()).hexdigest()
+        state = {k: v for k, v in previous.get(device, legacy).items() if k in live}
+        items = pending_items(due, state, now, repeat)
+        sent = send_push_alerts(c, row, mode, items, app_name)
+        record_delivery(state, sent, now)
+        delivered.update(item["task_id"] for item in sent)
+        receipts[device] = state
+    updated = {"devices": receipts}
+    if saved != updated:
+        set_setting(c, "push_state", json.dumps(updated))
+    return len(delivered)
+
+
 def run_notification_check(now: datetime | None = None, force: bool = False) -> int:
     """Send due-care alerts through Apprise and browser push.
 
@@ -124,9 +166,7 @@ def run_notification_check(now: datetime | None = None, force: bool = False) -> 
     with db() as c:
         cfg = {k: get_setting(c, k, v) for k, v in NOTIFY_DEFAULTS.items()}
         want_apprise = bool(cfg["notify_urls"].strip())
-        want_push = push_configured() and c.execute(
-            "SELECT 1 FROM push_subscriptions s JOIN users u ON u.id=s.user_id WHERE u.active=1 LIMIT 1"
-        ).fetchone() is not None
+        want_push = push_configured()
         if not want_apprise and not want_push:
             return 0
         if not force:
@@ -146,20 +186,16 @@ def run_notification_check(now: datetime | None = None, force: bool = False) -> 
                 except Exception as exc:  # keep going so push still goes out
                     errors.append(f"apprise: {exc}")
         if want_push:
-            items = notification_items(c, now, "push_state")
-            if items:
-                send_push_alerts(c, cfg["notify_mode"], items, app_name)
-                mark_announced(c, "push_state", items, now)
-                counts.append(len(items))
+            counts.append(deliver_push(c, cfg["notify_mode"], app_name, now))
     if errors:
         raise RuntimeError("; ".join(errors))
     return max(counts)
 
 
-def notification_worker() -> None:
-    while True:
+def notification_worker(stop: Event) -> None:
+    while not stop.is_set():
         try:
             run_notification_check()
         except Exception as exc:
             print(f"notification check failed: {exc}")
-        time.sleep(600)
+        stop.wait(600)

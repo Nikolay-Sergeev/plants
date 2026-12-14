@@ -1,4 +1,4 @@
-import { state } from "./session.js?v=1";
+import { state } from "./session.js?v=0.6.0";
 
 let expired;
 
@@ -29,24 +29,46 @@ function apiErrorDetail(detail, fallback) {
 }
 
 export async function api(path, opts = {}) {
-  const init = { method: opts.method || "GET", headers: {}, credentials: "same-origin", signal: opts.signal };
+  const init = { method: opts.method || "GET", headers: {}, credentials: "same-origin" };
   if (opts.form) init.body = opts.form;
   else if (opts.body !== undefined) {
     init.headers["Content-Type"] = "application/json";
     init.body = JSON.stringify(opts.body);
   }
-  const res = await fetch(path, init).catch((error) => {
-    if (error instanceof TypeError) throw new ApiConnectionError(error.message, { cause: error });
-    throw error;
-  });
+  const slow = opts.form || path === "/api/import" || path === "/api/export";
+  const [res, data] = await request(path, init, opts, opts.timeout ?? (slow ? 120000 : 20000));
   if (res.status === 401 && !opts.allow401) {
     state.me = null;
     await expired();
     throw new ApiError("Please sign in again", res.status);
   }
-  const data = await readApiResponse(res);
   if (!res.ok) {
     throw new ApiError(apiErrorDetail(data?.detail, res.statusText), res.status);
   }
   return data;
+}
+
+async function request(path, init, opts, timeout) {
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  if (opts.signal?.aborted) cancel();
+  opts.signal?.addEventListener("abort", cancel, { once: true });
+
+  const timer = setTimeout(cancel, timeout);
+
+  try {
+    const res = await fetch(path, { ...init, signal: controller.signal });
+    return [res, await readApiResponse(res)];
+  } catch (error) {
+    if (opts.signal?.aborted) throw error;
+    if (error instanceof TypeError || controller.signal.aborted) {
+      const reason = controller.signal.aborted ? "Request timed out." : "Connection lost.";
+      const next = init.method === "GET" ? "Try again." : "Check whether your change was saved before retrying.";
+      throw new ApiConnectionError(reason + " " + next, { cause: error });
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    opts.signal?.removeEventListener("abort", cancel);
+  }
 }

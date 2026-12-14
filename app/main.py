@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import threading
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse
@@ -25,10 +26,35 @@ from app.routes import (
     v1,
     weather,
 )
+from app.services import snapshots
 from app.services.notifications import notification_worker
 from app.services.push import vapid_problem
 
-app = FastAPI(title="Plants", version="0.5.1", docs_url=None, openapi_url=None)
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    init_db()
+    problem = vapid_problem()
+    if problem and problem != "not set":
+        print(f"browser push disabled: {problem}")
+    stop = threading.Event()
+    workers = []
+    if os.getenv("PLANTS_NOTIFY_WORKER", "true").lower() == "true":
+        workers.append(notification_worker)
+    if snapshots.enabled():
+        workers.append(snapshots.backup_worker)
+    threads = [threading.Thread(target=worker, args=(stop,), daemon=True) for worker in workers]
+    for thread in threads:
+        thread.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        for thread in threads:
+            thread.join(timeout=2)
+
+
+app = FastAPI(lifespan=lifespan, title="Plants", version="0.6.0", docs_url=None, openapi_url=None)
 
 
 @app.middleware("http")
@@ -54,16 +80,6 @@ async def security_headers(request: Request, call_next):
     if request.url.path.startswith("/api/"):
         response.headers.setdefault("Cache-Control", "no-store")
     return response
-
-
-@app.on_event("startup")
-def startup() -> None:
-    init_db()
-    problem = vapid_problem()
-    if problem and problem != "not set":
-        print(f"browser push disabled: {problem}")
-    if os.getenv("PLANTS_NOTIFY_WORKER", "true").lower() == "true":
-        threading.Thread(target=notification_worker, daemon=True).start()
 
 
 app.include_router(auth.router)

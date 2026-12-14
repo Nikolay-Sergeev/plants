@@ -2,19 +2,6 @@ name: Test, build and publish Docker image
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - 'README.md'
-      - 'docs/**'
-      - '*.md'
-      - '*.png'
-      - '*.jpg'
-      - '*.jpeg'
-      - '*.gif'
-      - '*.svg'
-      - '*.webp'
-      - '*.ico'
-      - 'LICENSE'
-      - 'LICENSE.*'
   workflow_dispatch:
 permissions:
   contents: read
@@ -26,11 +13,24 @@ jobs:
       version: ${{ steps.release.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
           cache: pip
       - run: pip install -r requirements.txt -r requirements-dev.txt
+      - name: Validate release commits
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: python scripts/release.py --check "${BEFORE:-HEAD^}"
+      - run: ruff check app scripts --select F,C901
+      - name: Check JavaScript complexity
+        run: |
+          npx --yes eslint@10.17.0 --no-config-lookup --rule 'complexity: ["error", 15]' app/static/*.js
       - name: Read Plants version
         id: release
         run: |

@@ -276,7 +276,11 @@ Built in: passwords hashed with PBKDF2, HttpOnly SameSite=Strict session cookies
 
 ## Backup
 
-**Settings → Backup → Export** downloads everything, photos included, as one JSON file. **Import** replaces all data with a backup and signs everyone out. You can also back up the `./data` folder directly (`plants.db` plus the `photos` folder).
+**Settings → Backup → Export backup** downloads a verified JSON file. Plants checks photo names, sizes and file signatures, then rehearses restoring the records in a temporary database. If a referenced photo is missing or unreadable, export stops. New backups include a SHA-256 checksum to detect accidental changes on import. Older backups still undergo record and photo checks. **Check photos** counts missing, invalid and unreferenced files without changing them. Administrators can inspect the file names at `/api/backup/photos` while signed in.
+
+**Import backup** replaces the household records and signs everyone out. Keep backup files private. They include account and integration data. Sessions, browser push subscriptions, quick links and reminder delivery history are excluded.
+
+After administrator setup, Plants checks for a daily backup on startup and hourly in the server’s time zone. It writes one verified JSON file per day under `$PLANTS_DATA_DIR/daily-backups/` and keeps the seven latest successful copies. Only files named `plants-YYYY-MM-DD.json` in that dedicated directory rotate. Failed attempts leave prior copies intact. Check Settings for the latest date and server logs for errors. To recover, copy the chosen file from the server and use **Import backup**. Local copies share the server disk, so keep a separate off-server copy for disk failure.
 
 ## Environment variables
 
@@ -286,6 +290,7 @@ Built in: passwords hashed with PBKDF2, HttpOnly SameSite=Strict session cookies
 | `PLANTS_COOKIE_SECURE` | `false` | Send session cookies only over HTTPS |
 | `FORWARDED_ALLOW_IPS` | `127.0.0.1` | Trusted reverse proxy IPs |
 | `PLANTS_DATA_DIR` | `/app/data` | Where the database and photos live |
+| `PLANTS_BACKUP_WORKER` | `true` | Set `false` to disable daily verified backups |
 | `PLANTS_NOTIFY_WORKER` | `true` | Set `false` to turn off the notification checker (Apprise and push) |
 | `PLANTS_VAPID_PUBLIC_KEY` | empty | Browser push public key; see [Browser push](#browser-push) |
 | `PLANTS_PLANTNET_API_KEY` | empty | Pl@ntNet key for photo identification; see [Photo identification](#photo-identification) |
@@ -305,12 +310,27 @@ PLANTS_DATA_DIR=./data uvicorn app.main:app --reload
 
 The test suite covers the API and browser flows at desktop and phone widths. The push browser test uses full Chromium, which `playwright install chromium` includes. The Docker workflow runs tests before building an image when app changes reach `main`, or when the workflow is run manually.
 
+### Release workflow
+
+Each commit ships a version. The sign-in screen and Settings show the same version as the app and Docker image. Breaking changes marked with `!` or a `BREAKING CHANGE:` footer increment the major version. A `feat` increments the minor version. All other Conventional Commit types increment the patch version.
+
+Prepare from the repository root with the intended commit message. The command calculates the next version from HEAD, adds a dated changelog entry and updates the app, frontend URLs and offline cache. Edit the new entry to explain the user-visible changes. Rerunning the command before committing keeps that version.
+
+```sh
+python scripts/release.py --prepare "fix(care): retry missed reminders"
+ruff check app scripts --select F,C901
+npx --yes eslint@10.17.0 --no-config-lookup --rule 'complexity: ["error", 15]' app/static/*.js
+PYTHONPATH=. pytest -q
+```
+
+Use Node 22.13+ for the JavaScript check. Stage the reviewed changes including generated files, commit with the same message and run `python scripts/release.py --check HEAD^` before pushing. CI verifies the release increment and dated notes for each mainline commit and runs the complexity checks before publishing.
+
 ### Where to make changes
 
 - Register FastAPI routers in `app/main.py`. Keep session and token checks in the routes and share operations between the browser and v1 through `app/services/`.
 - Use `app/database.py` for transactions and migrations. Keep the active-plant check and the care write in one write transaction. Calendar rules live in `app/schedule.py`.
 - Start at `app/static/app.js` for navigation. Each screen owns its filters and selection. Use the view revision in `session.js` to discard late responses after navigation.
-- When changing a cached module, update its version in its importers and the asset list in `sw.js`. Bump the worker cache version and update the entry URL in `index.html`. Run `pytest tests/test_offline_assets.py` to check the import chain.
+- Run release preparation after adding or editing a frontend module. Run `pytest tests/test_offline_assets.py` to check the import chain.
 - Put feature tests in `tests/api/` or `tests/browser/` and isolated rule tests in `tests/unit/`.
 
 ## Credits

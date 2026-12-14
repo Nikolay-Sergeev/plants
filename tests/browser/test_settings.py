@@ -46,3 +46,28 @@ def test_settings_recovers_from_a_failed_notifications_request(app_url):
         expect(page.get_by_label("Apprise URLs")).to_be_visible()
         expect(name).to_have_value("Unsaved app name")
         browser.close()
+
+
+def test_version_and_verified_download(app_url):
+    import json
+
+    from app.main import app
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_page()
+        page.goto(app_url)
+        version = page.get_by_text(f"Plants v{app.version}", exact=True)
+        expect(version).to_be_visible()
+        sign_in(page, app_url)
+        page.get_by_role("link", name="Settings", exact=True).click()
+        expect(version).to_be_visible()
+        page.click("#photo-audit")
+        expect(page.locator("#backup-result")).to_contain_text("No files changed")
+        with page.expect_download() as downloaded:
+            page.click("#backup-export")
+        assert json.loads(downloaded.value.path().read_text())["app"] == "plants"
+        page.route("**/api/export", lambda route: route.fulfill(status=409, json={"detail": "Missing photo"}))
+        page.click("#backup-export")
+        expect(page.locator("#backup-result")).to_have_text("Missing photo")
+        browser.close()

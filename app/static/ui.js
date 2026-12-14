@@ -28,3 +28,5 @@ export function fmtDate(iso) {
   const now = new Date();
   return `${MONTHS[m - 1]} ${d}${y !== now.getFullYear() ? ", " + y : ""}`;
 }
+
+export const version = document.querySelector('meta[name="plants-version"]').content;

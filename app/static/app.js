@@ -1,14 +1,14 @@
-import { renderAuth } from "./auth.js?v=1";
-import { ApiConnectionError, ApiError, api, onSessionExpired } from "./api.js?v=1";
-import { pushOff } from "./push.js?v=1";
-import { beginView, state, viewRevision, wideLayout } from "./session.js?v=1";
-import { renderToday, resetSelection } from "./today.js?v=1";
-import { $, $$, esc, fail } from "./ui.js?v=1";
-import { renderPlant } from "./plant-detail.js?v=1";
-import { renderGraveyard, renderPlants } from "./plants.js?v=1";
-import { closeModal } from "./modal.js?v=1";
-import { showJournal } from "./journal.js?v=2";
-import { setSettingsDisclosures, showSettings } from "./settings.js?v=1";
+import { renderAuth } from "./auth.js?v=0.6.0";
+import { ApiConnectionError, ApiError, api, onSessionExpired } from "./api.js?v=0.6.0";
+import { pushOff } from "./push.js?v=0.6.0";
+import { beginView, state, viewRevision, wideLayout } from "./session.js?v=0.6.0";
+import { renderToday, resetSelection } from "./today.js?v=0.6.0";
+import { $, $$, esc, fail } from "./ui.js?v=0.6.0";
+import { renderPlant } from "./plant-detail.js?v=0.6.0";
+import { renderGraveyard, renderPlants } from "./plants.js?v=0.6.0";
+import { closeModal } from "./modal.js?v=0.6.0";
+import { showJournal } from "./journal.js?v=0.6.0";
+import { setSettingsDisclosures, showSettings } from "./settings.js?v=0.6.0";
 
 function showAuth() { return renderAuth(boot); }
 onSessionExpired(showAuth);

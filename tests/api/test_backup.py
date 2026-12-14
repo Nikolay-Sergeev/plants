@@ -32,6 +32,7 @@ def test_bad_photo_does_not_replace_live_data():
         plant = c.post("/api/plants", json={"name": "Original"}).json()
         c.post(f"/api/plants/{plant['id']}/events", files={"photo": ("x.png", PNG, "image/png")})
         backup = c.get("/api/export").json()
+        backup.pop("sha256")  # Exercise legacy files without a checksum.
         filename, = backup["photos"]
         c.post("/api/plants", json={"name": "After backup"})
         for photos in ({}, {filename: "invalid!"}, {filename: "bm90IGEgcGhvdG8="}):
@@ -52,6 +53,7 @@ def test_database_failure_removes_staged_photos_and_preserves_originals():
         plant = c.post("/api/plants", json={"name": "Original"}).json()
         c.post(f"/api/plants/{plant['id']}/events", files={"photo": ("x.png", PNG, "image/png")})
         backup = c.get("/api/export").json()
+        backup.pop("sha256")  # Exercise legacy files without a checksum.
         filename, = backup["photos"]
         backup["photos"][filename] = base64.b64encode(PNG + b"changed").decode()
         backup["tables"]["plants"].append(backup["tables"]["plants"][0])
@@ -83,3 +85,64 @@ def test_storage_failure_leaves_current_records_in_place(monkeypatch):
         assert c.post("/api/import", json=backup).status_code == 500
         assert c.get(f"/api/plants/{plant['id']}").status_code == 404
         assert c.get("/api/export").status_code == 200
+
+
+def test_photo_audit_and_incomplete_export_are_non_destructive():
+    from app import config
+
+    with TestClient(main.app) as c:
+        setup_admin(c)
+        plant = c.post("/api/plants", json={"name": "Fern"}).json()
+        c.post(f"/api/plants/{plant['id']}/events", files={"photo": ("x.png", PNG, "image/png")})
+        name, = c.get("/api/export").json()["photos"]
+        path = config.PHOTOS_DIR / name
+        orphan = path.with_name("a" * 32 + ".png")
+        path.rename(orphan)
+        assert c.get("/api/export").status_code == 409
+        assert c.get("/api/backup/photos").json() == {"missing": [name], "invalid": [], "unreferenced": [orphan.name]}
+        path.write_bytes(b"bad")
+        assert c.get("/api/export").status_code == 409
+        assert c.get("/api/backup/photos").json()["invalid"] == [name]
+        assert orphan.read_bytes() == PNG and path.read_bytes() == b"bad"
+
+
+def test_daily_rotation_and_failed_verification(tmp_path, monkeypatch):
+    import json
+    from datetime import date, timedelta
+
+    import pytest
+
+    from app.services import snapshots
+
+    with TestClient(main.app) as c:
+        setup_admin(c)
+        day = date(2026, 12, 1)
+        snapshots.save_daily(day)
+        manual = snapshots.directory() / "manual.json"
+        manual.write_text("manual")
+        for i in range(8):
+            snapshots.save_daily(day + timedelta(days=i))
+        copies = snapshots.snapshots()
+        assert len(copies) == 7 and copies[0].name == "plants-2026-12-02.json"
+        assert manual.read_text() == "manual"
+        assert c.get("/api/backup/status").json()["latest"] == "2026-12-08"
+        assert c.post("/api/import", json=json.loads(copies[-1].read_text())).is_success
+
+        def fail_check(data):
+            raise ValueError("Simulated verification error")
+
+        monkeypatch.setattr(snapshots, "verify_backup", fail_check)
+        with pytest.raises(ValueError):
+            snapshots.save_daily(day + timedelta(days=8))
+        assert set(snapshots.directory().iterdir()) == {*copies, manual}
+
+
+def test_changed_backup_fails_checksum_before_restore():
+    with TestClient(main.app) as c:
+        setup_admin(c)
+        backup = c.get("/api/export").json()
+        backup["tables"]["plants"][0]["name"] = "Changed"
+        result = c.post("/api/import", json=backup)
+        assert result.status_code == 400
+        assert "checksum" in result.json()["detail"]
+        assert c.get("/api/plants").json()[0]["name"] != "Changed"

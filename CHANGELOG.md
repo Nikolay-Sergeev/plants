@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 (2026-12-14)
+
+### Added
+
+- Plants saves a verified daily backup with a checksum on the server and keeps the seven latest copies. Administrators can check the latest backup date and audit photo storage in Settings.
+- Sign-in and Settings show the app version. Each Conventional Commit now has a dated release and matching offline cache.
+- CI checks version increments and Python and JavaScript complexity.
 
 ### Changed
 
@@ -9,6 +15,9 @@
 
 ### Fixed
 
+- A failed starter library request no longer prevents saving a plant. Slow requests time out and failed saves leave the form open.
+- Push reminders retry missed deliveries without repeating successful ones on other devices.
+- Backup export stops and explains the problem if a referenced photo is missing or invalid.
 - Restoring a backup now checks referenced photos before replacing records. A missing or corrupt photo cancels the restore and keeps the current data intact.
 
 ## 0.5.1 (2026-12-14)

@@ -176,3 +176,51 @@ def test_rejected_photo_retry_uses_saved_plant(app_url):
         matches = [plant for plant in plants if plant["name"] == "Retry fern"]
         assert len(matches) == 1 and matches[0]["photo"]
         browser.close()
+
+
+def test_library_outage_and_failed_save_preserve_input(app_url):
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_page()
+        sign_in(page, app_url)
+        page.route("**/api/library", lambda route: route.fulfill(status=503, json={"detail": "Unavailable"}))
+        page.get_by_role("link", name="Plants", exact=True).click()
+        page.get_by_role("button", name="Add plant").click()
+        expect(page.get_by_text("Starter library unavailable.", exact=False)).to_be_visible()
+        page.fill("#f-name", "Retry orchid")
+        page.fill("#f-notes", "Keep this note")
+        page.route("**/api/plants", lambda route: route.abort(), times=1)
+        page.click("#plant-form button.primary")
+        expect(page.locator("#form-error")).to_contain_text("Connection lost")
+        expect(page.locator("#f-notes")).to_have_value("Keep this note")
+        assert "notes=" not in page.url
+        page.click("#plant-form button.primary")
+        expect(page.get_by_role("heading", name="Retry orchid", exact=True)).to_be_visible()
+        browser.close()
+
+
+def test_save_timeout_keeps_draft_and_does_not_retry(app_url):
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_page()
+        sign_in(page, app_url)
+        page.get_by_role("link", name="Plants", exact=True).click()
+        page.get_by_role("button", name="Add plant").click()
+        page.fill("#f-name", "Unconfirmed save")
+        page.evaluate("""() => {
+          const fetch = window.fetch;
+          window.attempts = 0;
+          window.fetch = (url, opts) => {
+            if (url !== '/api/plants' || opts.method !== 'POST') return fetch(url, opts);
+            window.attempts++;
+            return new Promise((_, reject) => opts.signal.addEventListener('abort', () => reject(opts.signal.reason)));
+          };
+          const later = window.setTimeout;
+          window.setTimeout = (fn, delay, ...args) => later(fn, delay === 20000 ? 25 : delay, ...args);
+        }""")
+        page.click("#plant-form button.primary")
+        expect(page.locator("#form-error")).to_contain_text("Request timed out")
+        expect(page.locator("#f-name")).to_have_value("Unconfirmed save")
+        expect(page.locator("#plant-form button.primary")).to_be_enabled()
+        assert page.evaluate("window.attempts") == 1
+        browser.close()

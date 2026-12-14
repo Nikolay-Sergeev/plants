@@ -1,5 +1,5 @@
-import { $, $$, chevronIcon, esc, fail, fmtDate, MONTHS, toast } from "./ui.js?v=1";
-import { initPushSettings } from "./push.js?v=1";
+import { $, $$, chevronIcon, esc, fail, fmtDate, MONTHS, toast, version } from "./ui.js?v=0.6.0";
+import { initPushSettings } from "./push.js?v=0.6.0";
 
 function disclosure(id, title, content, extraAttributes = "") {
   return `<details class="settings-item disclosure" id="settings-${id}">
@@ -99,8 +99,11 @@ function usersSection(users, user) {
 function backupSection() {
   return disclosure("backup", "Backup", `
     <p class="muted">Export everything, photos included, as one JSON file. Importing replaces all data and signs everyone out.</p>
-    <div class="row"><a class="btn" href="/api/export" download="plants-backup.json">Export backup</a>
+    <p class="hint" id="backup-status" role="status"></p>
+    <div class="row"><button id="backup-export" type="button">Export backup</button>
+      <button id="photo-audit" type="button">Check photos</button>
       <label class="btn" style="margin:0;color:var(--text);font-size:15px">Import backup<input type="file" id="import" accept="application/json,.json" hidden></label></div>
+    <p class="hint" id="backup-result" role="status"></p>
   `);
 }
 
@@ -122,6 +125,7 @@ export function showSettings({ settings, rooms, tokens, users, user }, { expande
   const management = user.is_admin ? usersSection(users, user) + backupSection() : "";
   $("#view").innerHTML = `
     <h1>Settings</h1>
+    <p class="muted">Plants v${esc(version)}</p>
     <div id="settings-list">
       ${household}${pushSection()}${roomsSection(rooms)}${tokensSection(tokens)}${management}
     </div>
@@ -237,6 +241,7 @@ function bindSettings(admin, { api, refresh, settingsChanged, backupRestored }) 
         toast("User added"); refresh();
       } catch (err) { fail(err); }
     };
+    bindBackups(api);
     $("#import").onchange = async (e) => {
       const file = e.target.files[0];
       if (!file || !confirm("Replace ALL current data with this backup?")) return;
@@ -279,4 +284,38 @@ function bindSettings(admin, { api, refresh, settingsChanged, backupRestored }) 
 
 async function updateUser(api, refresh, id, body) {
   try { await api(`/api/users/${id}`, { method: "PUT", body }); toast("User updated"); refresh(); } catch (err) { fail(err); }
+}
+
+function bindBackups(api) {
+  const status = $("#backup-status");
+  const result = $("#backup-result");
+  api("/api/backup/status").then(({ enabled, latest }) => {
+    const schedule = enabled ? "Daily server backups enabled." : "Daily server backups off.";
+    status.textContent = schedule + (latest ? " Latest copy " + latest : " No copies yet.");
+  }).catch(() => { status.textContent = "Backup status unavailable."; });
+
+  const run = async (button, action) => {
+    button.disabled = true;
+    result.textContent = "Checking…";
+    try {
+      result.textContent = await action();
+    } catch (error) {
+      result.textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  };
+  $("#photo-audit").onclick = (event) => run(event.currentTarget, async () => {
+    const report = await api("/api/backup/photos");
+    return `${report.missing.length} missing, ${report.invalid.length} unreadable, ${report.unreferenced.length} unreferenced. No files changed.`;
+  });
+  $("#backup-export").onclick = (event) => run(event.currentTarget, async () => {
+    const data = await api("/api/export");
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" }));
+    link.download = "plants-backup.json";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    return "Backup verified. Download started.";
+  });
 }

@@ -21,3 +21,15 @@ def test_shell_and_transitive_imports_are_precached():
             imports = re.findall(r"""(?:from|import)\s+["']\./([^"']+)["']""", asset.read_text())
             pending.extend("/static/" + name for name in imports)
     assert seen == cached
+
+
+def test_release_versions_match():
+    from app.main import app
+
+    version = app.version
+    shell = (STATIC / "index.html").read_text()
+    worker = (STATIC / "sw.js").read_text()
+    assert f'name="plants-version" content="{version}"' in shell
+    assert f'CACHE_PREFIX + "v{version}"' in worker
+    assert all(url.endswith(f"?v={version}") for url in re.findall(r'"(/static/[^"]+)"', worker))
+    assert (STATIC.parents[1] / "CHANGELOG.md").read_text().startswith(f"# Changelog\n\n## {version} (")

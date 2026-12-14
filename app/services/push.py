@@ -153,12 +153,15 @@ def push_messages(mode: str, items: list[dict[str, Any]], app_name: str) -> list
              "tag": "plants-due", "url": "/#/"}]
 
 
-def send_push_alerts(c, mode: str, items: list[dict[str, Any]], app_name: str) -> dict[str, int]:
-    total = {"sent": 0, "removed": 0, "failed": 0}
-    for message in push_messages(mode, items, app_name):
-        rows = c.execute(
-            "SELECT s.* FROM push_subscriptions s JOIN users u ON u.id=s.user_id WHERE u.active=1"
-        ).fetchall()
-        for k, v in push_to_rows(c, rows, message).items():
-            total[k] += v
-    return total
+def send_push_alerts(c, row, mode, items, app_name):
+    """Return only tasks accepted for this device, including partial success in each mode."""
+    sent = []
+    if not items:
+        return sent
+    for index, message in enumerate(push_messages(mode, items, app_name)):
+        result = push_to_rows(c, [row], message)
+        if result["removed"]:
+            break
+        if result["sent"]:
+            sent.extend([items[index]] if mode == "each" else items)
+    return sent

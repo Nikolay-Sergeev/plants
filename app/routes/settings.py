@@ -67,6 +67,16 @@ def get_settings(request: Request):
         return read_settings(c)
 
 
+def update_weather(c, body: SettingsIn):
+    if body.clear_weather:
+        for k in ("weather_name", "weather_lat", "weather_lon"):
+            set_setting(c, k, "")
+    elif body.weather_lat is not None and body.weather_lon is not None:
+        set_setting(c, "weather_lat", f"{body.weather_lat:.4f}")
+        set_setting(c, "weather_lon", f"{body.weather_lon:.4f}")
+        set_setting(c, "weather_name", (body.weather_name or "").strip())
+
+
 @router.put("/api/settings")
 def update_settings(body: SettingsIn, request: Request):
     current_user(request, True)
@@ -75,13 +85,7 @@ def update_settings(body: SettingsIn, request: Request):
             if not body.app_name.strip():
                 raise HTTPException(400, "Name is required")
             set_setting(c, "app_name", body.app_name.strip())
-        if body.clear_weather:
-            for k in ("weather_name", "weather_lat", "weather_lon"):
-                set_setting(c, k, "")
-        elif body.weather_lat is not None and body.weather_lon is not None:
-            set_setting(c, "weather_lat", f"{body.weather_lat:.4f}")
-            set_setting(c, "weather_lon", f"{body.weather_lon:.4f}")
-            set_setting(c, "weather_name", (body.weather_name or "").strip())
+        update_weather(c, body)
         if body.units:
             set_setting(c, "units", body.units)
         if body.winter_months is not None:
