@@ -1,8 +1,8 @@
-import { $, esc, fmtDate } from "./ui.js?v=0.6.4";
-import { addIcon, graveIcon, roomPicker, searchIcon, thumb } from "./plant-ui.js?v=0.6.4";
-import { beginView, viewRevision } from "./session.js?v=0.6.4";
-import { api } from "./api.js?v=0.6.4";
-import { plantForm } from "./plant-form.js?v=0.6.4";
+import { $, esc, fmtDate } from "./ui.js?v=0.6.5";
+import { addIcon, graveIcon, roomPicker, searchIcon, thumb } from "./plant-ui.js?v=0.6.5";
+import { beginView, viewRevision } from "./session.js?v=0.6.5";
+import { api } from "./api.js?v=0.6.5";
+import { plantForm } from "./plant-form.js?v=0.6.5";
 
 const filters = { plantRoom: "", search: "" };
 

@@ -29,6 +29,8 @@ def test_weather_forecast_displays_conditions_and_missing_values(app_url):
         page.route("**/api/weather", lambda route: route.fulfill(json=forecast))
         sign_in(page, app_url)
         weather = page.locator("#weather")
+        expect(weather.get_by_role("heading", name="5-day forecast")).to_be_visible()
+        weather.locator("summary").click()
         expect(weather.locator("summary")).to_contain_text("23°C · Clear")
         expect(weather.get_by_role("heading", name="5-day forecast")).to_be_hidden()
         weather.locator("summary").click()

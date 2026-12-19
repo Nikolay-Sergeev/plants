@@ -1,12 +1,12 @@
-import { localToday, moreIcon, roomPicker, selectIcon, thumb, whenText } from "./plant-ui.js?v=0.6.4";
-import { $, $$, chevronIcon, esc, fail, toast } from "./ui.js?v=0.6.4";
-import { closeModal, openModal } from "./modal.js?v=0.6.4";
-import { bindCareButtons, care, snoozeMenu, snoozePlant } from "./care.js?v=0.6.4";
-import { beginView, state, viewRevision, wideLayout } from "./session.js?v=0.6.4";
-import { api } from "./api.js?v=0.6.4";
-import { weatherHtml } from "./weather.js?v=0.6.4";
+import { localToday, moreIcon, roomPicker, selectIcon, thumb, whenText } from "./plant-ui.js?v=0.6.5";
+import { $, $$, chevronIcon, esc, fail, toast } from "./ui.js?v=0.6.5";
+import { closeModal, openModal } from "./modal.js?v=0.6.5";
+import { bindCareButtons, care, snoozeMenu, snoozePlant } from "./care.js?v=0.6.5";
+import { beginView, state, viewRevision } from "./session.js?v=0.6.5";
+import { api } from "./api.js?v=0.6.5";
+import { weatherHtml } from "./weather.js?v=0.6.5";
 
-const filters = { roomFilter: "", selecting: false, selected: new Set(), upcomingOpen: null, weatherOpen: null };
+const filters = { roomFilter: "", selecting: false, selected: new Set(), upcomingOpen: true, weatherOpen: true };
 
 export function resetSelection() {
   filters.selecting = false;
@@ -79,7 +79,7 @@ export async function renderToday() {
   weather.then((result) => {
     if (revision !== viewRevision || !state.me) return;
     $("#weather").outerHTML = weatherHtml(result, {
-      open: filters.weatherOpen ?? wideLayout.matches,
+      open: filters.weatherOpen,
       canConfigure: state.me.is_admin && !state.me.token_session,
     });
     $("#weather summary").onclick = () => { filters.weatherOpen = !$("#weather").open; };
@@ -107,7 +107,7 @@ function drawCare(allItems, rooms, dueByPlant) {
   root.innerHTML = `
     ${[[overdue, "Overdue"], [today, "Due today"]].map(([entries, title]) => entries.length ? `
       <section class="disclosure care-group"><h2 class="section-title">${title} <span class="section-count">${entries.length}</span></h2>${list(entries)}</section>` : "").join("")}
-    ${upcoming.length ? `<details class="disclosure upcoming" id="upcoming" ${(filters.upcomingOpen ?? wideLayout.matches) ? "open" : ""}>
+    ${upcoming.length ? `<details class="disclosure upcoming" id="upcoming" ${filters.upcomingOpen ? "open" : ""}>
       <summary><span>Next 7 days</span><span class="disclosure-meta muted">${upcoming.length}</span>${chevronIcon}</summary>${list(upcoming)}
     </details>` : ""}
     <div class="batchbar" id="batchbar" hidden>
@@ -228,10 +228,3 @@ async function batchAction(action, confirmed = false) {
   if (action === "snooze") return snoozeMenu((days) => run({ days }));
   run();
 }
-
-wideLayout.addEventListener("change", () => {
-  const upcoming = $("#upcoming");
-  if (upcoming) upcoming.open = filters.upcomingOpen ?? wideLayout.matches;
-  const weather = $("details#weather");
-  if (weather) weather.open = filters.weatherOpen ?? wideLayout.matches;
-});

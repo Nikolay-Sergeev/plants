@@ -270,7 +270,7 @@ Administrators can disable token sign-in under **Settings → Features → API t
 
 ## Mobile layout
 
-On phones, the bottom tabs keep Today, Plants, and Settings within reach. Today shows due tasks first, with **Next 7 days** and **Weather** collapsed by default. Both sections open by default on tablets and desktops. To install Plants on an iPhone or iPad, open it in Safari and choose **Share → Add to Home Screen**.
+On phones, the bottom tabs keep Today, Plants, and Settings within reach. Today shows due tasks first, with **Next 7 days** and **Weather** open by default on all screen sizes. Tap either heading to collapse that section. To install Plants on an iPhone or iPad, open it in Safari and choose **Share → Add to Home Screen**.
 
 ## Reverse proxy and security
 

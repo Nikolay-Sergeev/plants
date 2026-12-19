@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.5 (2026-12-19)
+
+- Today now opens Next 7 days and Weather by default on phones. Tap either heading to collapse it.
+
 ## 0.6.4 (2026-12-19)
 
 - Find Graveyard at the bottom of the Plants page, below the plant list.

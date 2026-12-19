@@ -54,7 +54,7 @@ async def lifespan(app: FastAPI):
             thread.join(timeout=2)
 
 
-app = FastAPI(lifespan=lifespan, title="Plants", version="0.6.4", docs_url=None, openapi_url=None)
+app = FastAPI(lifespan=lifespan, title="Plants", version="0.6.5", docs_url=None, openapi_url=None)
 
 
 @app.middleware("http")

@@ -89,11 +89,12 @@ def test_core_flow_and_layout(app_url, width, height):
         assert page.evaluate("document.documentElement.scrollWidth") <= width
         row.get_by_role("button", name="Yes, log").click()
         expect(page.locator(".toast")).to_contain_text("Logged")
-        if width < 768:
-            expect(row).to_be_hidden()
-            page.get_by_text("Next 7 days", exact=True).click()
-        else:
-            expect(row).to_be_visible()
+        expect(row).to_be_visible()
+        upcoming = page.get_by_text("Next 7 days", exact=True)
+        upcoming.click()
+        expect(row).to_be_hidden()
+        upcoming.click()
+        expect(row).to_be_visible()
         expect(page.locator(".due", has_text=f"Browser fern {width}")).to_contain_text("In 3 days")
         # Batch Done also waits for a second, explicit tap.
         page.get_by_role("button", name="Select tasks", exact=True).click()

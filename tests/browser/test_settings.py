@@ -4,13 +4,13 @@ from playwright.sync_api import expect, sync_playwright
 from .helpers import sign_in
 
 
-def test_disclosure_defaults_follow_viewport(app_url):
+def test_only_settings_disclosures_follow_viewport(app_url):
     with sync_playwright() as p:
         browser = p.chromium.launch()
         page = browser.new_page(viewport={"width": 390, "height": 844})
         sign_in(page, app_url)
         weather = page.locator("details#weather")
-        expect(weather).to_have_js_property("open", False)
+        expect(weather).to_have_js_property("open", True)
 
         page.set_viewport_size({"width": 768, "height": 1024})
         expect(weather).to_have_js_property("open", True)
