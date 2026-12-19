@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.3 (2026-12-19)
+
+- The release guide now explains how to check the published image, back up Plants and verify the version on the server homepage.
+
 ## 0.6.2 (2026-12-14)
 
 - The README now identifies this fork and compares its Journal, Graveyard, daily backups, and Today layout with upstream Plants 0.3.5.

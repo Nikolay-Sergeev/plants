@@ -1,5 +1,5 @@
-import { esc, glyph, leafIcon } from "./ui.js?v=0.6.2";
-import { state } from "./session.js?v=0.6.2";
+import { esc, glyph, leafIcon } from "./ui.js?v=0.6.3";
+import { state } from "./session.js?v=0.6.3";
 
 export const dropIcon = glyph('<path d="M12 3c-3.4 4.4-6.5 7.7-6.5 11.5a6.5 6.5 0 0 0 13 0C18.5 10.7 15.4 7.4 12 3Zm-3 12a3 3 0 0 0 3 3"/>');
 export const addIcon = glyph('<path d="M12 5v14M5 12h14"/>');

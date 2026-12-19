@@ -1,7 +1,7 @@
-import { beginView } from "./session.js?v=0.6.2";
-import { closeModal } from "./modal.js?v=0.6.2";
-import { $, esc, version } from "./ui.js?v=0.6.2";
-import { api } from "./api.js?v=0.6.2";
+import { beginView } from "./session.js?v=0.6.3";
+import { closeModal } from "./modal.js?v=0.6.3";
+import { $, esc, version } from "./ui.js?v=0.6.3";
+import { api } from "./api.js?v=0.6.3";
 
 export async function renderAuth(boot) {
   beginView();
@@ -12,7 +12,7 @@ export async function renderAuth(boot) {
   const renderForm = () => {
     $("#view").innerHTML = `
       <form class="card auth stack" id="auth-form">
-        <div class="auth-logo"><img src="/static/icon.svg?v=0.6.2" alt="" width="40" height="40">${esc(status.app_name)}</div>
+        <div class="auth-logo"><img src="/static/icon.svg?v=0.6.3" alt="" width="40" height="40">${esc(status.app_name)}</div>
         <h1>${setup ? "Set up Plants" : "Sign in"}</h1>
         ${setup ? '<p class="muted">Create the first account. It becomes the administrator.</p>' : ""}
         <div><label for="username">Username</label><input id="username" name="username" autocomplete="username" ${setup ? "required" : ""}></div>

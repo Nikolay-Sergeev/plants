@@ -1,4 +1,4 @@
-import { chevronIcon, esc, glyph, leafIcon } from "./ui.js?v=0.6.2";
+import { chevronIcon, esc, glyph, leafIcon } from "./ui.js?v=0.6.3";
 
 const weatherSymbols = [
   [[0], "clear",

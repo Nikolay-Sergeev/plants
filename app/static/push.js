@@ -1,4 +1,4 @@
-import { $, fail, toast } from "./ui.js?v=0.6.2";
+import { $, fail, toast } from "./ui.js?v=0.6.3";
 
 function isIOS() {
   return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
