@@ -142,7 +142,7 @@ def v1_library(request: Request):
 
 
 def v1_openapi(request: Request) -> dict[str, Any]:
-    routes = [r for r in request.app.routes if getattr(r, "path", "").startswith("/api/v1/")]
+    routes = [r for r in router.routes if getattr(r, "path", "").startswith("/api/v1/")]
     schema = get_openapi(title="Plants API", version=request.app.version, routes=routes,
                          description="Authenticate with `Authorization: Bearer <token>`. Create tokens in Settings.")
     schema.setdefault("components", {})["securitySchemes"] = {"bearer": {"type": "http", "scheme": "bearer"}}

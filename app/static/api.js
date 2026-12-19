@@ -1,4 +1,4 @@
-import { state } from "./session.js?v=0.6.5";
+import { state } from "./session.js?v=0.6.6";
 
 let expired;
 

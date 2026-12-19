@@ -17,7 +17,7 @@ jobs:
     runs-on: [self-hosted, linux, x64, home-server, lightweight]
     timeout-minutes: 25
     env:
-      # Select the Linux x64 build shipped by Playwright 1.52 on newer Ubuntu hosts.
+      # Select the Linux x64 build shipped by Playwright on newer Ubuntu hosts.
       PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu24.04-x64
     outputs:
       version: ${{ steps.release.outputs.version }}

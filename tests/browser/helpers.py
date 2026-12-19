@@ -2,7 +2,7 @@ import os
 import subprocess
 import time
 
-import httpx
+import httpx2
 from playwright.sync_api import expect
 
 PORT = 8775
@@ -15,9 +15,9 @@ def start_server(data_dir, port, extra=None):
     url = f"http://127.0.0.1:{port}"
     for _ in range(80):
         try:
-            if httpx.get(url + "/api/status").status_code == 200:
+            if httpx2.get(url + "/api/status").status_code == 200:
                 break
-        except httpx.HTTPError:
+        except httpx2.HTTPError:
             pass
         time.sleep(0.1)
     return proc, url

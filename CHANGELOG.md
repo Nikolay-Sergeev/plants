@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.6 (2026-12-19)
+
+- Updated the libraries that handle web requests, file uploads and notifications, along with the tools used to test Plants.
+
 ## 0.6.5 (2026-12-19)
 
 - Today now opens Next 7 days and Weather by default on phones. Tap either heading to collapse it.

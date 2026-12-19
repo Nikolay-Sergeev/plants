@@ -1,10 +1,10 @@
-import { api } from "./api.js?v=0.6.5";
-import { closeModal, openModal } from "./modal.js?v=0.6.5";
-import { feature, state } from "./session.js?v=0.6.5";
-import { $, $$, esc, toast } from "./ui.js?v=0.6.5";
-import { bindKindDefaults, taskRow } from "./task-form.js?v=0.6.5";
-import { KINDS, KIND_DAYS } from "./plant-ui.js?v=0.6.5";
-import { bindIdentification } from "./identification.js?v=0.6.5";
+import { api } from "./api.js?v=0.6.6";
+import { closeModal, openModal } from "./modal.js?v=0.6.6";
+import { feature, state } from "./session.js?v=0.6.6";
+import { $, $$, esc, toast } from "./ui.js?v=0.6.6";
+import { bindKindDefaults, taskRow } from "./task-form.js?v=0.6.6";
+import { KINDS, KIND_DAYS } from "./plant-ui.js?v=0.6.6";
+import { bindIdentification } from "./identification.js?v=0.6.6";
 
 let libraryCache = null;
 async function getLibrary() {

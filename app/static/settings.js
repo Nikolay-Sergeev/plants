@@ -1,5 +1,5 @@
-import { $, $$, chevronIcon, esc, fail, fmtDate, MONTHS, toast, version } from "./ui.js?v=0.6.5";
-import { initPushSettings } from "./push.js?v=0.6.5";
+import { $, $$, chevronIcon, esc, fail, fmtDate, MONTHS, toast, version } from "./ui.js?v=0.6.6";
+import { initPushSettings } from "./push.js?v=0.6.6";
 
 function disclosure(id, title, content, extraAttributes = "") {
   return `<details class="settings-item disclosure" id="settings-${id}">

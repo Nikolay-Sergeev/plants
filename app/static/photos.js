@@ -1,7 +1,7 @@
-import { $, esc, fmtDate, toast } from "./ui.js?v=0.6.5";
-import { closeModal, openModal } from "./modal.js?v=0.6.5";
-import { localToday } from "./plant-ui.js?v=0.6.5";
-import { api } from "./api.js?v=0.6.5";
+import { $, esc, fmtDate, toast } from "./ui.js?v=0.6.6";
+import { closeModal, openModal } from "./modal.js?v=0.6.6";
+import { localToday } from "./plant-ui.js?v=0.6.6";
+import { api } from "./api.js?v=0.6.6";
 
 function isoDays(a, b) {
   const [y1, m1, d1] = a.split("-").map(Number);
