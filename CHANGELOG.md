@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.4 (2026-12-19)
+
+- Find Graveyard at the bottom of the Plants page, below the plant list.
+
 ## 0.6.3 (2026-12-19)
 
 - The release guide now explains how to check the published image, back up Plants and verify the version on the server homepage.

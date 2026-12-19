@@ -16,7 +16,10 @@ def test_move_plant_to_graveyard_and_restore(app_url):
         plant = page.request.post(f"{app_url}/api/plants", data={"name": name})
         assert plant.ok
         page.get_by_role("link", name="Plants", exact=True).click()
-        page.get_by_role("link", name="Graveyard", exact=True).click()
+        graveyard = page.get_by_role("link", name="Graveyard", exact=True)
+        expect(graveyard).to_have_count(1)
+        expect(page.locator("#plant-grid + footer")).to_contain_text("Graveyard")
+        graveyard.click()
         expect(page.get_by_text("The graveyard is empty.")).to_be_visible()
         page.get_by_role("link", name="All plants").click()
         page.get_by_role("link", name=re.compile(name)).click()

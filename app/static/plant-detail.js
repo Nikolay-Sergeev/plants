@@ -1,12 +1,12 @@
-import { closeModal, openModal } from "./modal.js?v=0.6.3";
-import { $, $$, esc, fail, fmtDate, toast } from "./ui.js?v=0.6.3";
-import { plantForm } from "./plant-form.js?v=0.6.3";
-import { bindCareButtons, care, copyQuickLink, logCareModal, snoozeMenu, snoozePlant, unsnooze } from "./care.js?v=0.6.3";
-import { api } from "./api.js?v=0.6.3";
-import { taskForm } from "./task-form.js?v=0.6.3";
-import { beginView, feature, state, viewRevision } from "./session.js?v=0.6.3";
-import { addIcon, doneIcon, dropIcon, graveIcon, moreIcon, whenText } from "./plant-ui.js?v=0.6.3";
-import { growthAge, growthViewer, photoModal } from "./photos.js?v=0.6.3";
+import { closeModal, openModal } from "./modal.js?v=0.6.4";
+import { $, $$, esc, fail, fmtDate, toast } from "./ui.js?v=0.6.4";
+import { plantForm } from "./plant-form.js?v=0.6.4";
+import { bindCareButtons, care, copyQuickLink, logCareModal, snoozeMenu, snoozePlant, unsnooze } from "./care.js?v=0.6.4";
+import { api } from "./api.js?v=0.6.4";
+import { taskForm } from "./task-form.js?v=0.6.4";
+import { beginView, feature, state, viewRevision } from "./session.js?v=0.6.4";
+import { addIcon, doneIcon, dropIcon, graveIcon, moreIcon, whenText } from "./plant-ui.js?v=0.6.4";
+import { growthAge, growthViewer, photoModal } from "./photos.js?v=0.6.4";
 
 function plantActionDialog(title, context, actions) {
   const choices = actions.filter(Boolean);

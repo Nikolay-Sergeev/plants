@@ -1,7 +1,7 @@
-import { $, $$, esc, fail, toast } from "./ui.js?v=0.6.3";
-import { api } from "./api.js?v=0.6.3";
-import { closeModal, openModal } from "./modal.js?v=0.6.3";
-import { localToday } from "./plant-ui.js?v=0.6.3";
+import { $, $$, esc, fail, toast } from "./ui.js?v=0.6.4";
+import { api } from "./api.js?v=0.6.4";
+import { closeModal, openModal } from "./modal.js?v=0.6.4";
+import { localToday } from "./plant-ui.js?v=0.6.4";
 
 export function bindCareButtons(root, after) {
   $$('[data-act="done"]', root).forEach((b) => (b.onclick = () => {

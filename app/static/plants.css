@@ -32,6 +32,7 @@
 .pc-body { padding: 12px 14px 14px; overflow-wrap: anywhere; }
 .pc-name { font-size: 1.0625rem; font-weight: 720; line-height: 1.25; }
 .pc-meta { font-size: 0.8125rem; margin-top: 4px; }
+.plants-footer { margin-top: 24px; padding-top: 12px; border-top: 1px solid var(--line); text-align: center; }
 .graveyard-list { margin-top: 20px; }
 .graveyard-status {
   display: flex;

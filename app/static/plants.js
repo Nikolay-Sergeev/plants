@@ -1,8 +1,8 @@
-import { $, esc, fmtDate } from "./ui.js?v=0.6.3";
-import { addIcon, graveIcon, roomPicker, searchIcon, thumb } from "./plant-ui.js?v=0.6.3";
-import { beginView, viewRevision } from "./session.js?v=0.6.3";
-import { api } from "./api.js?v=0.6.3";
-import { plantForm } from "./plant-form.js?v=0.6.3";
+import { $, esc, fmtDate } from "./ui.js?v=0.6.4";
+import { addIcon, graveIcon, roomPicker, searchIcon, thumb } from "./plant-ui.js?v=0.6.4";
+import { beginView, viewRevision } from "./session.js?v=0.6.4";
+import { api } from "./api.js?v=0.6.4";
+import { plantForm } from "./plant-form.js?v=0.6.4";
 
 const filters = { plantRoom: "", search: "" };
 
@@ -33,15 +33,15 @@ export async function renderPlants() {
   if (!rooms.includes(filters.plantRoom)) filters.plantRoom = "";
   $("#view").innerHTML = `
     <header class="pagehead"><h1>Plants</h1>
-      <div class="row">
-        <a class="btn ghost" href="#/plants/graveyard">${graveIcon}Graveyard</a>
-        <button class="compact-add" id="add-plant" aria-label="Add plant">${addIcon}<span>Add plant</span></button>
-      </div>
+      <button class="compact-add" id="add-plant" aria-label="Add plant">${addIcon}<span>Add plant</span></button>
     </header>
     <div class="toolbar"><div class="search-field">${searchIcon}<input type="search" id="plant-search" placeholder="Search" value="${esc(filters.search)}" aria-label="Search plants"></div>
       ${roomPicker("plant-room", rooms, filters.plantRoom)}</div>
     <p class="sr-only" id="plant-count" role="status"></p>
-    <div class="grid" id="plant-grid"></div>`;
+    <div class="grid" id="plant-grid"></div>
+    <footer class="plants-footer">
+      <a class="btn ghost" href="#/plants/graveyard">${graveIcon}Graveyard</a>
+    </footer>`;
   const draw = () => {
     const list = matchingPlants(plants, filters.plantRoom, filters.search);
     const total = `${plants.length} plant${plants.length === 1 ? "" : "s"}`;
